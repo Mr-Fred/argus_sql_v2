@@ -126,8 +126,16 @@ def resolve_bird_root(
   root = bird_dir.resolve()
   if (root / tables_filename).is_file():
     return root
-  # Support archives that unpack a single top-level `MINIDEV/` wrapper folder.
-  for sub_name in ("MINIDEV", "mini_dev", "mini_dev_data", "dev_20240627"):
+  # Support archives that unpack one or two top-level wrapper folders (e.g., `minidev/MINIDEV/`).
+  for sub_name in (
+      "MINIDEV",
+      "minidev/MINIDEV",
+      "minidev",
+      "mini_dev",
+      "mini_dev_data",
+      "MINIDEV_SQLITE",
+      "dev_20240627",
+  ):
     candidate_dir = root / sub_name
     if candidate_dir.is_symlink() or not candidate_dir.is_dir():
       continue

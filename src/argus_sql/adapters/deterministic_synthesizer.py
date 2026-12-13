@@ -7,6 +7,7 @@ evidence formulas without external API calls or task-ID lookup tables.
 
 from collections.abc import Sequence
 import re
+import time
 
 from argus_sql.adapters.ddl_prompt_parser import build_fk_join_clauses
 from argus_sql.adapters.ddl_prompt_parser import column_root_tokens
@@ -288,12 +289,14 @@ class SchemaGuidedDiagnosticSynthesizer:
       Tuple of LLMCompletionResponse items with token estimates.
     """
     responses: list[LLMCompletionResponse] = []
-    # Process all batch prompts in-memory with deterministic token accounting.
+    # Process all batch prompts in-memory with deterministic token & timing telemetry.
     for req in requests:
+      req_start_ns = time.perf_counter_ns()
       if req.strategy_tag == "llm_judge":
         choice_text = _evaluate_diagnostic_judge_prompt(req)
         p_tokens = max(1, len(req.system_prompt + req.user_prompt) // 4)
         c_tokens = max(1, len(choice_text) // 4)
+        call_ms = round((time.perf_counter_ns() - req_start_ns) / 1_000_000.0, 3)
         responses.append(
             LLMCompletionResponse(
                 request_id=req.request_id,
@@ -302,12 +305,14 @@ class SchemaGuidedDiagnosticSynthesizer:
                 prompt_tokens=p_tokens,
                 completion_tokens=c_tokens,
                 from_cache=False,
+                uncached_latency_ms=call_ms,
             )
         )
         continue
       sql = _synthesize_relational_sql(req)
       p_tokens = max(1, len(req.system_prompt + req.user_prompt) // 4)
       c_tokens = max(1, len(sql) // 4)
+      call_ms = round((time.perf_counter_ns() - req_start_ns) / 1_000_000.0, 3)
       responses.append(
           LLMCompletionResponse(
               request_id=req.request_id,
@@ -316,6 +321,7 @@ class SchemaGuidedDiagnosticSynthesizer:
               prompt_tokens=p_tokens,
               completion_tokens=c_tokens,
               from_cache=False,
+              uncached_latency_ms=call_ms,
           )
       )
     return tuple(responses)

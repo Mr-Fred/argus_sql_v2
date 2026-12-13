@@ -23,7 +23,9 @@ from argus_sql.evaluation.feedback_triage import cluster_system_failures
 from argus_sql.evaluation.feedback_triage import extract_voice_drift_cases
 from argus_sql.evaluation.latex_exporter import render_comparative_latex_table
 from argus_sql.evaluation.mini_bird_databases import materialize_mini_bird_databases
+from argus_sql.evaluation.mini_bird_suite import build_comparative_systems
 from argus_sql.evaluation.mini_bird_suite import build_mini_bird_clean_tasks
+from argus_sql.evaluation.mini_bird_suite import build_synthesized_argus_system
 from argus_sql.evaluation.mini_bird_suite import build_voice_bird_tasks
 from argus_sql.evaluation.mini_bird_suite import run_benchmark_suite
 from argus_sql.evaluation.types import BenchmarkSuiteReport
@@ -118,6 +120,58 @@ class EvaluationModuleTest(unittest.TestCase):
       )
       self.assertIn(r"B0+\_EnrichedMDDL", tex)
       self.assertIn(r"\textbf{Argus-SQL}", tex)
+
+  def test_synthesized_argus_pipeline_and_comparative_systems(self) -> None:
+    """Verifies synthesized pipeline instantiation, port wiring, and comparative execution."""
+    with tempfile.TemporaryDirectory() as tmp:
+      root = pathlib.Path(tmp)
+      schemas, paths = materialize_mini_bird_databases(root)
+      sandbox = SQLiteReadOnlySandbox(SandboxPolicy(allowed_db_root=root))
+      synth = SchemaGuidedDiagnosticSynthesizer()
+
+      # Verify standalone synthesized system builder wires all 4 enterprise domain ports.
+      synth_pipe = build_synthesized_argus_system(
+          synth, sandbox, schemas=schemas, sqlite_paths=paths
+      )
+      self.assertEqual(synth_pipe.system_name, "Synthesized Argus-SQL")
+      self.assertIsNotNone(synth_pipe.schema_linker)
+      self.assertIsNotNone(synth_pipe.metadata_catalog)
+      self.assertIsNotNone(synth_pipe.query_judge)
+      self.assertIsNotNone(synth_pipe.refinement_engine)
+
+      # Verify comparative systems builder constructs exactly 9 pipelines
+      # (B0, B0+, B0+_Think, B1..B4 + Legacy & Synthesized Argus).
+      comp_pipes = build_comparative_systems(
+          synth, sandbox, schemas=schemas, sqlite_paths=paths
+      )
+      self.assertEqual(len(comp_pipes), 9)
+      sys_names = [p.system_name for p in comp_pipes]
+      self.assertEqual(
+          sys_names,
+          [
+              "B0_RawDDL",
+              "B0+_EnrichedMDDL",
+              "B0+_EnrichedMDDL_Think",
+              "B1_LexicalCoT",
+              "B2_ExecRefiner",
+              "B3_ValueMajorityVote",
+              "B4_LLMJudge",
+              "Legacy Argus-SQL",
+              "Synthesized Argus-SQL",
+          ],
+      )
+
+      # Evaluate 1 Clean task across all 9 comparative systems.
+      clean_tasks = build_mini_bird_clean_tasks()[:1]
+      rep = run_benchmark_suite(
+          "Comparative Test", clean_tasks, comp_pipes, schemas, paths, sandbox
+      )
+      self.assertEqual(len(rep.summaries), 9)
+      # Confirm Synthesized Argus-SQL executed with success.
+      synth_summary = next(
+          s for s in rep.summaries if s.system_name == "Synthesized Argus-SQL"
+      )
+      self.assertEqual(synth_summary.ex_overall, 100.0)
 
   def test_bird_loader_parses_official_json_schema_structure(self) -> None:
     """Official BIRD `dev.json` + `dev_tables.json` format loads cleanly."""

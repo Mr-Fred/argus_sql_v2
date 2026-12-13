@@ -307,12 +307,24 @@ class PipelinePrediction:
     db_id: Target database identifier.
     system_name: Identifier of the pipeline configuration (e.g., 'Argus-SQL').
     final_sql: Winning SQL query selected for evaluation.
-    latency_ms: End-to-end pipeline wall-clock latency in milliseconds.
+    latency_ms: Observed end-to-end pipeline wall-clock latency in milliseconds.
     total_tokens: Sum of prompt and completion tokens consumed across passes.
     verified_candidates: All evaluated candidates for post-hoc failure analysis.
     metadata: Key-value diagnostic tags (e.g., bridge tables, repair count).
+    uncached_llm_latency_ms: Reconstructed standalone uncached LLM inference
+      latency in milliseconds (summing per-batch max durations across sequential
+      passes even when SHA-256 deduplication served cached hits).
+    local_middleware_ms: Pure local deterministic CPU latency (canonicalization,
+      value indexing, schema linking, sandbox execution, invariant verification,
+      and algebraic repair) in milliseconds.
+    cache_hit_count: Number of LLM completion requests served from SHA-256 cache.
+    raw_candidate_sqls: Initial LLM-generated SQL strings emitted prior to any
+      deterministic algebraic or LLM diagnostic repair (used for Oracle@K and
+      Oracle-Escape measurement).
+    llm_repair_invoked: True when an extra LLM repair pass was dispatched.
   """
 
+  # Core identifiers, winning SQL text, and observed wall-clock metrics.
   question_id: str
   db_id: str
   system_name: str
@@ -321,3 +333,10 @@ class PipelinePrediction:
   total_tokens: int
   verified_candidates: tuple[VerifiedCandidate, ...] = ()
   metadata: tuple[tuple[str, str], ...] = ()
+  # Scientific rigor telemetry separating uncached LLM time from local CPU.
+  uncached_llm_latency_ms: float = 0.0
+  local_middleware_ms: float = 0.0
+  cache_hit_count: int = 0
+  # Snapshot of pre-repair LLM outputs enabling Oracle@K & Oracle-Escape metrics.
+  raw_candidate_sqls: tuple[str, ...] = ()
+  llm_repair_invoked: bool = False

@@ -18,8 +18,9 @@ from argus_sql.contracts.types import NLQueryTask
 from argus_sql.contracts.types import PipelinePrediction
 from argus_sql.contracts.types import VerifiedCandidate
 from argus_sql.linking.value_retriever import CellValueRetriever
-from argus_sql.pipelines.ensemble_baselines import sample_value_grounded_candidates
+from argus_sql.pipelines.ensemble_baselines import sample_value_grounded_candidates_with_telemetry
 from argus_sql.pipelines.exceptions import PipelineExecutionError
+from argus_sql.pipelines.prompt_templates import timed_batch_complete
 from argus_sql.sandbox.sqlite_sandbox import SQLiteReadOnlySandbox
 from argus_sql.verification.consensus_arbiter import verify_and_rank_candidates
 from argus_sql.verification.types import VerifierConfig
@@ -227,12 +228,21 @@ class LLMJudgePipeline:
       PipelinePrediction selected via agreement short-circuit or LLM Judge.
     """
     start_ns = time.perf_counter_ns()
-    # Sample K=3 value-grounded candidates (served from cache if B3 just ran).
-    raw_intent, linked, cands, outcomes, total_tokens = (
-        sample_value_grounded_candidates(
-            self._llm, self._sandbox, task, schema, db_path, value_retriever
-        )
+    # Sample K=3 value-grounded candidates (replaying original uncached LLM
+    # latency even when served from B3's SHA-256 prompt cache!).
+    (
+        raw_intent,
+        linked,
+        cands,
+        outcomes,
+        total_tokens,
+        obs_llm_ms,
+        uncached_llm_ms,
+        cache_hits,
+    ) = sample_value_grounded_candidates_with_telemetry(
+        self._llm, self._sandbox, task, schema, db_path, value_retriever
     )
+    raw_sqls = tuple(c.sql for c in cands)
     # Establish unweighted execution-equivalence baseline ranking first.
     default_winner, all_ver, _ = verify_and_rank_candidates(
         candidates=cands,
@@ -255,6 +265,7 @@ class LLMJudgePipeline:
     # Short-circuit with 0 extra LLM calls when all succeeded SQLs agree!
     if len(clusters_by_sig) <= 1:
       elapsed_ms = (time.perf_counter_ns() - start_ns) / 1_000_000.0
+      local_mw_ms = round(max(0.0, elapsed_ms - obs_llm_ms), 3)
       return PipelinePrediction(
           question_id=task.question_id,
           db_id=task.db_id,
@@ -267,6 +278,11 @@ class LLMJudgePipeline:
               ("judge_invoked", "False"),
               ("distinct_clusters", str(len(clusters_by_sig))),
           ),
+          uncached_llm_latency_ms=round(uncached_llm_ms, 3),
+          local_middleware_ms=local_mw_ms,
+          cache_hit_count=cache_hits,
+          raw_candidate_sqls=raw_sqls,
+          llm_repair_invoked=False,
       )
 
     # Order competing clusters by support descending (breaking ties by fastest
@@ -300,7 +316,13 @@ class LLMJudgePipeline:
         temperature=0.0,
         max_tokens=512,
     )
-    judge_resp = self._llm.batch_complete((judge_req,))[0]
+    judge_resps, j_obs_ms, j_unc_ms, j_hits = timed_batch_complete(
+        self._llm, (judge_req,)
+    )
+    judge_resp = judge_resps[0]
+    obs_llm_ms += j_obs_ms
+    uncached_llm_ms += j_unc_ms
+    cache_hits += j_hits
     total_tokens += judge_resp.logical_tokens
 
     # Map Judge's letter strictly back to an already sandbox-verified candidate
@@ -309,6 +331,7 @@ class LLMJudgePipeline:
     chosen_label = parse_judge_choice(judge_resp.raw_text, valid_labels)
     chosen = rep_by_label[chosen_label]
     elapsed_ms = (time.perf_counter_ns() - start_ns) / 1_000_000.0
+    local_mw_ms = round(max(0.0, elapsed_ms - obs_llm_ms), 3)
     return PipelinePrediction(
         question_id=task.question_id,
         db_id=task.db_id,
@@ -322,4 +345,9 @@ class LLMJudgePipeline:
             ("distinct_clusters", str(len(clusters_by_sig))),
             ("selected_option", chosen_label),
         ),
+        uncached_llm_latency_ms=round(uncached_llm_ms, 3),
+        local_middleware_ms=local_mw_ms,
+        cache_hit_count=cache_hits,
+        raw_candidate_sqls=raw_sqls,
+        llm_repair_invoked=False,
     )

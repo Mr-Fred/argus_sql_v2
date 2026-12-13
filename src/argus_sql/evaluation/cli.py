@@ -18,12 +18,14 @@ import tempfile
 from argus_sql.adapters.client_factory import build_intent_llm_client
 from argus_sql.adapters.client_factory import build_live_llm_client
 from argus_sql.adapters.deterministic_synthesizer import SchemaGuidedDiagnosticSynthesizer
+from argus_sql.cloud_patterns.cloud_pattern_pipelines import build_cloud_pattern_systems
 from argus_sql.evaluation.bird_loader import load_bird_split
 from argus_sql.evaluation.bird_loader import perturb_task_for_voice
 from argus_sql.evaluation.bird_loader import resolve_bird_root
 from argus_sql.evaluation.bird_metrics import compute_mcnemar_p_value
 from argus_sql.evaluation.feedback_triage import export_feedback_artifacts
 from argus_sql.evaluation.latex_exporter import escape_latex_text
+from argus_sql.evaluation.latex_exporter import render_clean_rigor_latex_table
 from argus_sql.evaluation.latex_exporter import render_comparative_latex_table
 from argus_sql.evaluation.latex_exporter import serialize_reports_to_json
 from argus_sql.evaluation.live_checkpoint import LiveRunCheckpointer
@@ -31,8 +33,10 @@ from argus_sql.evaluation.live_checkpoint import resolve_checkpoint_path
 from argus_sql.evaluation.live_checkpoint import select_stratified_bird_tasks
 from argus_sql.evaluation.mini_bird_databases import materialize_mini_bird_databases
 from argus_sql.evaluation.mini_bird_suite import build_ablation_systems
+from argus_sql.evaluation.mini_bird_suite import build_comparative_systems
 from argus_sql.evaluation.mini_bird_suite import build_main_systems
 from argus_sql.evaluation.mini_bird_suite import build_mini_bird_clean_tasks
+from argus_sql.evaluation.mini_bird_suite import build_synthesized_argus_system
 from argus_sql.evaluation.mini_bird_suite import build_voice_bird_tasks
 from argus_sql.evaluation.mini_bird_suite import run_benchmark_suite
 from argus_sql.evaluation.types import BenchmarkSuiteReport
@@ -76,20 +80,21 @@ def _print_suite_summaries(
   # Compute exact two-sided McNemar p-values against B3 and B4 baselines.
   clean_recs = dict(clean_rep.records_by_system)
   voice_recs = dict(voice_rep.records_by_system)
-  if "Argus-SQL" not in clean_recs:
-    return
-  joint_argus = clean_recs["Argus-SQL"] + voice_recs["Argus-SQL"]
-  for base_id in ("B3_ValueMajorityVote", "B4_LLMJudge"):
-    if base_id in clean_recs and base_id in voice_recs:
-      joint_base = clean_recs[base_id] + voice_recs[base_id]
-      p_joint = compute_mcnemar_p_value(joint_base, joint_argus)
-      p_voice = compute_mcnemar_p_value(
-          voice_recs[base_id], voice_recs["Argus-SQL"]
-      )
-      sys.stdout.write(
-          f"[Stats] McNemar (Argus-SQL vs {base_id}): "
-          f"Joint={p_joint:.2e} (N={len(joint_argus)}), Voice={p_voice:.2e}\n"
-      )
+  for target_sys in ("Synthesized Argus-SQL", "Argus-SQL"):
+    if target_sys not in clean_recs or target_sys not in voice_recs:
+      continue
+    joint_target = clean_recs[target_sys] + voice_recs[target_sys]
+    for base_id in ("B3_ValueMajorityVote", "B4_LLMJudge", "Legacy Argus-SQL"):
+      if base_id in clean_recs and base_id in voice_recs and base_id != target_sys:
+        joint_base = clean_recs[base_id] + voice_recs[base_id]
+        p_joint = compute_mcnemar_p_value(joint_base, joint_target)
+        p_voice = compute_mcnemar_p_value(
+            voice_recs[base_id], voice_recs[target_sys]
+        )
+        sys.stdout.write(
+            f"[Stats] McNemar ({target_sys} vs {base_id}): "
+            f"Joint={p_joint:.2e} (N={len(joint_target)}), Voice={p_voice:.2e}\n"
+        )
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
@@ -104,8 +109,39 @@ def _build_arg_parser() -> argparse.ArgumentParser:
   parser.add_argument("--questions-filename", type=str, default="dev.json")
   parser.add_argument("--tables-filename", type=str, default="dev_tables.json")
   parser.add_argument("--databases-subdir", type=str, default="dev_databases")
-  # Live LLM adapter routing (Vertex AI / Gemini Enterprise vs. OpenAI/vLLM).
-  parser.add_argument("--provider", choices=("auto", "openai", "vertex"), default="auto")
+  # Live LLM adapter routing (Vertex AI, OpenAI, or zero-spend local GPU).
+  parser.add_argument(
+      "--provider", choices=("auto", "openai", "vertex", "local"), default="auto"
+  )
+  # Local GPU runtime flags (vLLM, Ollama, llama.cpp over strict loopback).
+  parser.add_argument(
+      "--local-backend",
+      choices=("vllm", "ollama", "llamacpp"),
+      default="vllm",
+      help="Local GPU serving runtime when `--provider local` (default: vllm).",
+  )
+  parser.add_argument(
+      "--local-timeout-sec",
+      type=float,
+      default=0.0,
+      help="Per-request HTTP read timeout (seconds) for `--provider local` (0=preset/env).",
+  )
+  parser.add_argument(
+      "--local-max-concurrency",
+      type=int,
+      default=0,
+      help="Override parallel batch concurrency for `--provider local` (0=preset).",
+  )
+  parser.add_argument(
+      "--local-thinking-control",
+      action="store_true",
+      help="Forward `chat_template_kwargs.enable_thinking` to vLLM reasoning models.",
+  )
+  parser.add_argument(
+      "--probe-local-server",
+      action="store_true",
+      help="Verify `/v1/models` reachability before running `--provider local`.",
+  )
   parser.add_argument("--gcp-project", type=str, default=None)
   parser.add_argument("--gcp-location", type=str, default=None)
   parser.add_argument("--model", type=str, default="auto")
@@ -116,10 +152,23 @@ def _build_arg_parser() -> argparse.ArgumentParser:
       help="Optional Stage 1 flash-lite intent model ('off', 'auto', or slug).",
   )
   parser.add_argument(
-      "--endpoint-url", type=str, default="https://api.openai.com/v1/chat/completions"
+      "--endpoint-url",
+      type=str,
+      default=None,
+      help="Explicit OpenAI-compatible chat URL (defaults by selected provider).",
   )
   # Execution subsetting, checkpoint invalidation, and confined output paths.
   parser.add_argument("--only-argus", action="store_true")
+  parser.add_argument(
+      "--only-synthesized",
+      action="store_true",
+      help="Evaluate only Synthesized Argus-SQL on live BIRD endpoints.",
+  )
+  parser.add_argument(
+      "--clean-only",
+      action="store_true",
+      help="Evaluate only the Clean split (skip Voice split to halve LLM cost).",
+  )
   parser.add_argument("--stratified", action="store_true")
   parser.add_argument(
       "--checkpoint-dir", type=pathlib.Path, default=pathlib.Path("results/live_runs")
@@ -138,6 +187,18 @@ def _build_arg_parser() -> argparse.ArgumentParser:
   )
   parser.add_argument("--limit", type=int, default=0)
   parser.add_argument("--task-concurrency", type=int, default=8)
+  # Comparative evaluation option: include synthesized enterprise architecture.
+  parser.add_argument(
+      "--include-synthesized",
+      action="store_true",
+      help="Include newly synthesized Argus-SQL alongside legacy baselines.",
+  )
+  # Phase B (RQ3) option: evaluate zero-leakage cloud-context emulation arms.
+  parser.add_argument(
+      "--include-cloud-patterns",
+      action="store_true",
+      help="Evaluate RQ3 zero-leakage cloud-context emulation arms + Synthesized Argus-SQL.",
+  )
   return parser
 
 
@@ -167,7 +228,13 @@ def main(argv: Sequence[str] | None = None) -> int:
       voice_tasks = build_voice_bird_tasks()
 
       # 1. Run controlled operator baselines (B0..B4) vs Argus-SQL.
-      main_pipes = build_main_systems(synth, sandbox)
+      # Comparative invariant: evaluate synthesized enterprise system when requested.
+      if args.include_synthesized:
+        main_pipes = build_comparative_systems(
+            synth, sandbox, schemas=schemas, sqlite_paths=sqlite_paths
+        )
+      else:
+        main_pipes = build_main_systems(synth, sandbox)
       main_clean = run_benchmark_suite(
           "Mini-BIRD Clean", clean_tasks, main_pipes, schemas, sqlite_paths, sandbox
       )
@@ -252,13 +319,22 @@ def main(argv: Sequence[str] | None = None) -> int:
   )
   db_root = (resolved_bird / args.databases_subdir).resolve()
   sandbox = SQLiteReadOnlySandbox(SandboxPolicy(allowed_db_root=db_root))
-  # Initialize TLS-validated batch client (Vertex Gemini Enterprise or OpenAI).
+  # Initialize batch client (local loopback GPU, Vertex Gemini, or OpenAI).
   llm_client = build_live_llm_client(
       provider=args.provider,
       model_name=args.model,
       endpoint_url=args.endpoint_url,
       gcp_project=args.gcp_project,
       gcp_location=args.gcp_location,
+      local_backend=args.local_backend,
+      local_max_concurrency=(
+          args.local_max_concurrency if args.local_max_concurrency > 0 else None
+      ),
+      local_timeout_sec=(
+          args.local_timeout_sec if args.local_timeout_sec > 0.0 else None
+      ),
+      local_thinking_control=(True if args.local_thinking_control else None),
+      probe_local_server=args.probe_local_server,
   )
   model_label = str(getattr(llm_client, "model_name", args.model))
   provider_label = str(getattr(llm_client, "provider_name", args.provider))
@@ -279,10 +355,13 @@ def main(argv: Sequence[str] | None = None) -> int:
   else:
     if args.recompute_argus:
       checkpointer.invalidate_system("Argus-SQL")
+      if args.include_synthesized or args.only_synthesized:
+        checkpointer.invalidate_system("Synthesized Argus-SQL")
+        checkpointer.invalidate_system("Legacy Argus-SQL")
     for sys_id in (s.strip() for s in args.recompute_systems.split(",") if s.strip()):
       checkpointer.invalidate_system(sys_id)
 
-  # Optionally construct lightweight Stage 1 flash-lite intent extractor.
+  # Optionally construct lightweight Stage 1 intent extractor.
   intent_llm = (
       build_intent_llm_client(
           provider=args.provider,
@@ -291,25 +370,91 @@ def main(argv: Sequence[str] | None = None) -> int:
           gcp_project=args.gcp_project,
           gcp_location=args.gcp_location,
           fallback_to_none=True,
+          local_backend=args.local_backend,
+          local_max_concurrency=(
+              args.local_max_concurrency if args.local_max_concurrency > 0 else None
+          ),
+          local_timeout_sec=(
+              args.local_timeout_sec if args.local_timeout_sec > 0.0 else None
+          ),
       )
       if args.intent_model.strip().lower() != "off"
       else None
   )
 
-  # Support `--only-argus` for rapid low-token smoke checks on live endpoints.
-  pipes: tuple[NL2SQLPipeline, ...] = (
-      (
-          ArgusSQLPipeline(
-              llm_client,
-              sandbox,
-              ArgusAblationConfig(system_name="Argus-SQL"),
-              intent_llm=intent_llm,
-          ),
-      )
-      if args.only_argus
-      else build_main_systems(llm_client, sandbox, intent_llm=intent_llm)
-  )
-  # Execute identical task subsets concurrently across Clean and Voice splits.
+  # Pre-filter schemas/paths to active slice databases so catalog hydration
+  # runs strictly once upfront on databases actually queried in this run.
+  active_db_ids = {t.db_id for t in tasks}
+  active_schemas = {
+      db_id: schemas[db_id] for db_id in active_db_ids if db_id in schemas
+  }
+  active_paths = {
+      db_id: sqlite_paths[db_id]
+      for db_id in active_db_ids
+      if db_id in sqlite_paths
+  }
+
+  # Route between cloud-pattern arms (RQ3), Synthesized Argus, or full ladder.
+  if args.include_cloud_patterns:
+    # Build zero-leakage LOQO verified query pool from the materialized split.
+    pipes = build_cloud_pattern_systems(
+        llm=llm_client,
+        sandbox=sandbox,
+        verified_pool=tasks,
+        schemas=active_schemas,
+        sqlite_paths=active_paths,
+        intent_llm=intent_llm,
+        judge_llm=llm_client,
+    )
+  elif args.only_synthesized:
+    pipes = (
+        build_synthesized_argus_system(
+            llm_client,
+            sandbox,
+            schemas=active_schemas,
+            sqlite_paths=active_paths,
+            intent_llm=intent_llm,
+            judge_llm=llm_client,
+        ),
+    )
+  elif args.only_argus and args.include_synthesized:
+    pipes = (
+        ArgusSQLPipeline(
+            llm_client,
+            sandbox,
+            ArgusAblationConfig(system_name="Legacy Argus-SQL"),
+            intent_llm=intent_llm,
+        ),
+        build_synthesized_argus_system(
+            llm_client,
+            sandbox,
+            schemas=active_schemas,
+            sqlite_paths=active_paths,
+            intent_llm=intent_llm,
+            judge_llm=llm_client,
+        ),
+    )
+  elif args.only_argus:
+    pipes = (
+        ArgusSQLPipeline(
+            llm_client,
+            sandbox,
+            ArgusAblationConfig(system_name="Argus-SQL"),
+            intent_llm=intent_llm,
+        ),
+    )
+  elif args.include_synthesized:
+    pipes = build_comparative_systems(
+        llm_client,
+        sandbox,
+        schemas=active_schemas,
+        sqlite_paths=active_paths,
+        intent_llm=intent_llm,
+        judge_llm=llm_client,
+    )
+  else:
+    pipes = build_main_systems(llm_client, sandbox, intent_llm=intent_llm)
+  # Execute Clean split and optionally spoken Voice split (skip with --clean-only).
   clean_rep = run_benchmark_suite(
       "BIRD-Dev Clean",
       tasks,
@@ -320,16 +465,21 @@ def main(argv: Sequence[str] | None = None) -> int:
       max_workers=args.task_concurrency,
       checkpointer=checkpointer,
   )
-  voice_rep = run_benchmark_suite(
-      "BIRD-Dev Voice",
-      voice_tasks,
-      pipes,
-      schemas,
-      sqlite_paths,
-      sandbox,
-      max_workers=args.task_concurrency,
-      checkpointer=checkpointer,
-  )
+  if args.clean_only:
+    voice_rep = BenchmarkSuiteReport("Voice-Omitted", (), ())
+    export_suites: tuple[BenchmarkSuiteReport, ...] = (clean_rep,)
+  else:
+    voice_rep = run_benchmark_suite(
+        "BIRD-Dev Voice",
+        voice_tasks,
+        pipes,
+        schemas,
+        sqlite_paths,
+        sandbox,
+        max_workers=args.task_concurrency,
+        checkpointer=checkpointer,
+    )
+    export_suites = (clean_rep, voice_rep)
   # Render publication-ready booktabs LaTeX table (`bird_live.tex`) and JSON.
   safe_model_tex = escape_latex_text(model_label)
   bird_tex = render_comparative_latex_table(
@@ -338,20 +488,38 @@ def main(argv: Sequence[str] | None = None) -> int:
       caption=f"Live BIRD-SQL evaluation using {safe_model_tex}.",
       label="tab:bird_live",
   )
+  # Emit Clean-Dev rigor booktabs table alongside comparative table.
+  triage_target = (
+      "Synthesized Argus-SQL"
+      if (
+          args.only_synthesized
+          or args.include_synthesized
+          or args.include_cloud_patterns
+      )
+      else "Argus-SQL"
+  )
+  rigor_tex = render_clean_rigor_latex_table(
+      clean_rep,
+      caption=f"Clean BIRD-SQL rigor evaluation using {safe_model_tex}.",
+      label="tab:bird_clean_rigor",
+      target_system=triage_target,
+  )
   # Confine output artifacts strictly within configured output directories.
   _write_confined_output(args.latex_out_dir, "bird_live.tex", bird_tex)
+  _write_confined_output(args.latex_out_dir, "bird_clean_rigor.tex", rigor_tex)
   _write_confined_output(
       args.json_out_dir,
       "bird_live_benchmark.json",
-      serialize_reports_to_json((clean_rep, voice_rep)),
+      serialize_reports_to_json(export_suites),
   )
   # Emit sanitized, SHA-256-signed feedback bundle for split-env round-tripping.
   bundle_file, triage_file = export_feedback_artifacts(
       out_dir=args.feedback_out_dir,
-      suites=(clean_rep, voice_rep),
+      suites=export_suites,
       provider=provider_label,
       model_label=model_label,
       split_name=args.questions_filename,
+      target_system=triage_target,
   )
   sys.stdout.write(
       f"[Feedback] Exported clean-room bundle: {bundle_file.name} & "

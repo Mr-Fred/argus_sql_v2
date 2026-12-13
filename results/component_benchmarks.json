@@ -1,0 +1,427 @@
+{
+  "timestamp": 1794620336.0815325,
+  "components": {
+    "Schema Linking": {
+      "description": "Controlled comparative evaluation of 5 Schema Linking paradigms on BIRD benchmark tasks.",
+      "winner_variant_id": "bridge",
+      "winner_rationale": "Variant 'BRIDGE (Anchor Text Tagging)' (bridge) selected as winner with Execution Accuracy of 70.8%, Table F1 of 89.8% (Precision 100.0%), median latency of 0.02 ms, and mean token cost of 29.0 tokens/task. It achieves the superior balance between join path recall and distractor/over-retention precision.",
+      "variants": [
+        {
+          "variant_id": "askdata",
+          "variant_name": "AskData (MinHash & Profiles)",
+          "execution_accuracy": 77.08333333333334,
+          "p50_latency_ms": 0.08270400576293468,
+          "mean_latency_ms": 0.29522402231426287,
+          "mean_tokens": 87.5625,
+          "successful_tasks": 37,
+          "total_tasks": 48,
+          "metrics": {
+            "bridge_retention_rate": 100.0,
+            "distractor_rejection_rate": 100.0,
+            "mean_table_precision": 63.19444444444444,
+            "mean_table_recall": 95.13888888888889,
+            "mean_table_f1": 72.08333333333333,
+            "ex_accuracy": 77.08333333333334,
+            "p50_latency_ms": 0.08270400576293468,
+            "mean_latency_ms": 0.29522402231426287,
+            "mean_tokens": 87.5625
+          }
+        },
+        {
+          "variant_id": "grainsql",
+          "variant_name": "GrainSQL (4-Tier Grain Linking)",
+          "execution_accuracy": 77.08333333333334,
+          "p50_latency_ms": 0.1100919907912612,
+          "mean_latency_ms": 0.11607885729366292,
+          "mean_tokens": 86.4375,
+          "successful_tasks": 37,
+          "total_tasks": 48,
+          "metrics": {
+            "bridge_retention_rate": 100.0,
+            "distractor_rejection_rate": 100.0,
+            "mean_table_precision": 63.19444444444444,
+            "mean_table_recall": 95.13888888888889,
+            "mean_table_f1": 72.08333333333333,
+            "ex_accuracy": 77.08333333333334,
+            "p50_latency_ms": 0.1100919907912612,
+            "mean_latency_ms": 0.11607885729366292,
+            "mean_tokens": 86.4375
+          }
+        },
+        {
+          "variant_id": "wrensql",
+          "variant_name": "Wren-SQL (Semantic Graph)",
+          "execution_accuracy": 77.08333333333334,
+          "p50_latency_ms": 0.031485920771956444,
+          "mean_latency_ms": 0.03174979065079242,
+          "mean_tokens": 78.04166666666667,
+          "successful_tasks": 37,
+          "total_tasks": 48,
+          "metrics": {
+            "bridge_retention_rate": 100.0,
+            "distractor_rejection_rate": 100.0,
+            "mean_table_precision": 63.19444444444444,
+            "mean_table_recall": 95.13888888888889,
+            "mean_table_f1": 72.08333333333333,
+            "ex_accuracy": 77.08333333333334,
+            "p50_latency_ms": 0.031485920771956444,
+            "mean_latency_ms": 0.03174979065079242,
+            "mean_tokens": 78.04166666666667
+          }
+        },
+        {
+          "variant_id": "bridge",
+          "variant_name": "BRIDGE (Anchor Text Tagging)",
+          "execution_accuracy": 70.83333333333334,
+          "p50_latency_ms": 0.018557067960500717,
+          "mean_latency_ms": 0.02615284271693478,
+          "mean_tokens": 29.0,
+          "successful_tasks": 34,
+          "total_tasks": 48,
+          "metrics": {
+            "bridge_retention_rate": 70.83333333333334,
+            "distractor_rejection_rate": 100.0,
+            "mean_table_precision": 100.0,
+            "mean_table_recall": 85.41666666666666,
+            "mean_table_f1": 89.79166666666667,
+            "ex_accuracy": 70.83333333333334,
+            "p50_latency_ms": 0.018557067960500717,
+            "mean_latency_ms": 0.02615284271693478,
+            "mean_tokens": 29.0
+          }
+        },
+        {
+          "variant_id": "argus_sql",
+          "variant_name": "Argus-SQL (FK-Steiner BFS)",
+          "execution_accuracy": 29.166666666666668,
+          "p50_latency_ms": 0.03126496449112892,
+          "mean_latency_ms": 0.03272101942760249,
+          "mean_tokens": 96.77083333333333,
+          "successful_tasks": 14,
+          "total_tasks": 48,
+          "metrics": {
+            "bridge_retention_rate": 100.0,
+            "distractor_rejection_rate": 100.0,
+            "mean_table_precision": 52.77777777777778,
+            "mean_table_recall": 100.0,
+            "mean_table_f1": 64.58333333333334,
+            "ex_accuracy": 29.166666666666668,
+            "p50_latency_ms": 0.03126496449112892,
+            "mean_latency_ms": 0.03272101942760249,
+            "mean_tokens": 96.77083333333333
+          }
+        }
+      ]
+    },
+    "Metadata Catalog & Retrieval": {
+      "description": "Controlled comparative evaluation of Cell Value Indexing, Domain Profiling, and Description Grounding.",
+      "winner_variant_id": "trigram_indexing",
+      "winner_rationale": "Variant 'Cell Value 3-Gram Inverted Index' (trigram_indexing) selected as winner with Execution Accuracy of 100.0%, median latency of 0.24 ms, and mean token cost of 1.7 tokens/task. It achieves the superior Pareto frontier balance between task accuracy and operational overhead.",
+      "variants": [
+        {
+          "variant_id": "trigram_indexing",
+          "variant_name": "Cell Value 3-Gram Inverted Index",
+          "execution_accuracy": 100.0,
+          "p50_latency_ms": 0.23526197765022516,
+          "mean_latency_ms": 0.23427297370896363,
+          "mean_tokens": 1.6666666666666667,
+          "successful_tasks": 48,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 1.0,
+            "ex_accuracy": 100.0,
+            "p50_latency_ms": 0.23526197765022516,
+            "mean_latency_ms": 0.23427297370896363,
+            "mean_tokens": 1.6666666666666667
+          }
+        },
+        {
+          "variant_id": "exact_indexing",
+          "variant_name": "Exact Hash Map Index",
+          "execution_accuracy": 70.83333333333334,
+          "p50_latency_ms": 0.03510096576064825,
+          "mean_latency_ms": 0.03572136968917524,
+          "mean_tokens": 0.20833333333333334,
+          "successful_tasks": 34,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 1.0,
+            "ex_accuracy": 70.83333333333334,
+            "p50_latency_ms": 0.03510096576064825,
+            "mean_latency_ms": 0.03572136968917524,
+            "mean_tokens": 0.20833333333333334
+          }
+        },
+        {
+          "variant_id": "lexical_indexing",
+          "variant_name": "Lexical Token Matching",
+          "execution_accuracy": 75.0,
+          "p50_latency_ms": 0.038628000766038895,
+          "mean_latency_ms": 0.0458637296105735,
+          "mean_tokens": 0.4166666666666667,
+          "successful_tasks": 36,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 1.0,
+            "ex_accuracy": 75.0,
+            "p50_latency_ms": 0.038628000766038895,
+            "mean_latency_ms": 0.0458637296105735,
+            "mean_tokens": 0.4166666666666667
+          }
+        },
+        {
+          "variant_id": "profiled_ranges",
+          "variant_name": "Profiled MIN..MAX Domain Ranges",
+          "execution_accuracy": 100.0,
+          "p50_latency_ms": 1.9980359356850386,
+          "mean_latency_ms": 2.575866812549066,
+          "mean_tokens": 64.66666666666667,
+          "successful_tasks": 48,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 2.0,
+            "ex_accuracy": 100.0,
+            "p50_latency_ms": 1.9980359356850386,
+            "mean_latency_ms": 2.575866812549066,
+            "mean_tokens": 64.66666666666667
+          }
+        },
+        {
+          "variant_id": "unbounded_ranges",
+          "variant_name": "Unbounded Raw Schema",
+          "execution_accuracy": 87.5,
+          "p50_latency_ms": 2.1091600647196174,
+          "mean_latency_ms": 2.6124216722867764,
+          "mean_tokens": 0.0,
+          "successful_tasks": 42,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 2.0,
+            "ex_accuracy": 87.5,
+            "p50_latency_ms": 2.1091600647196174,
+            "mean_latency_ms": 2.6124216722867764,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "semantic_descriptions",
+          "variant_name": "Semantic Descriptions + Codebooks",
+          "execution_accuracy": 77.08333333333334,
+          "p50_latency_ms": 1.9577669445425272,
+          "mean_latency_ms": 2.231012006329062,
+          "mean_tokens": 20.458333333333332,
+          "successful_tasks": 37,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 3.0,
+            "ex_accuracy": 77.08333333333334,
+            "p50_latency_ms": 1.9577669445425272,
+            "mean_latency_ms": 2.231012006329062,
+            "mean_tokens": 20.458333333333332
+          }
+        },
+        {
+          "variant_id": "raw_ddl",
+          "variant_name": "Raw DDL (No Metadata Comments)",
+          "execution_accuracy": 77.08333333333334,
+          "p50_latency_ms": 2.170096035115421,
+          "mean_latency_ms": 2.44843555992702,
+          "mean_tokens": 0.0,
+          "successful_tasks": 37,
+          "total_tasks": 48,
+          "metrics": {
+            "category": 3.0,
+            "ex_accuracy": 77.08333333333334,
+            "p50_latency_ms": 2.170096035115421,
+            "mean_latency_ms": 2.44843555992702,
+            "mean_tokens": 0.0
+          }
+        }
+      ]
+    },
+    "Query Analysis & Judging": {
+      "description": "Controlled comparative evaluation of Majority Voting, LLM Judging, Invariant Consensus, and Hierarchical Hybrid Arbitration.",
+      "winner_variant_id": "grain_verification",
+      "winner_rationale": "Variant 'Grain-Compatibility Verification (GrainSQL)' (grain_verification) selected as winner with Execution Accuracy of 100.0%, median latency of 0.01 ms, and mean token cost of 0.0 tokens/task. It achieves the superior Pareto frontier balance between task accuracy and operational overhead.",
+      "variants": [
+        {
+          "variant_id": "majority_vote",
+          "variant_name": "Unweighted Majority Vote (B3 / C3-SQL)",
+          "execution_accuracy": 54.166666666666664,
+          "p50_latency_ms": 0.02983701415359974,
+          "mean_latency_ms": 0.04234170773997903,
+          "mean_tokens": 0.0,
+          "successful_tasks": 26,
+          "total_tasks": 48,
+          "metrics": {
+            "majority_bug_evasion_rate": 54.166666666666664,
+            "ex_accuracy": 54.166666666666664,
+            "p50_latency_ms": 0.02983701415359974,
+            "mean_latency_ms": 0.04234170773997903,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "llm_judge",
+          "variant_name": "LLM Judge on Previews (B4 / MCS-SQL)",
+          "execution_accuracy": 100.0,
+          "p50_latency_ms": 0.04636391531676054,
+          "mean_latency_ms": 0.04894055018667132,
+          "mean_tokens": 162.29166666666666,
+          "successful_tasks": 48,
+          "total_tasks": 48,
+          "metrics": {
+            "majority_bug_evasion_rate": 100.0,
+            "ex_accuracy": 100.0,
+            "p50_latency_ms": 0.04636391531676054,
+            "mean_latency_ms": 0.04894055018667132,
+            "mean_tokens": 162.29166666666666
+          }
+        },
+        {
+          "variant_id": "invariant_consensus",
+          "variant_name": "Invariant-Weighted Consensus Arbiter (Argus-SQL)",
+          "execution_accuracy": 100.0,
+          "p50_latency_ms": 0.011069001629948616,
+          "mean_latency_ms": 0.013564237936710319,
+          "mean_tokens": 0.0,
+          "successful_tasks": 48,
+          "total_tasks": 48,
+          "metrics": {
+            "majority_bug_evasion_rate": 100.0,
+            "ex_accuracy": 100.0,
+            "p50_latency_ms": 0.011069001629948616,
+            "mean_latency_ms": 0.013564237936710319,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "grain_verification",
+          "variant_name": "Grain-Compatibility Verification (GrainSQL)",
+          "execution_accuracy": 100.0,
+          "p50_latency_ms": 0.007113092578947544,
+          "mean_latency_ms": 0.007926656204896668,
+          "mean_tokens": 0.0,
+          "successful_tasks": 48,
+          "total_tasks": 48,
+          "metrics": {
+            "majority_bug_evasion_rate": 100.0,
+            "ex_accuracy": 100.0,
+            "p50_latency_ms": 0.007113092578947544,
+            "mean_latency_ms": 0.007926656204896668,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "hierarchical_hybrid",
+          "variant_name": "Hierarchical Hybrid Arbiter (Argus Synthesized)",
+          "execution_accuracy": 100.0,
+          "p50_latency_ms": 0.05159107968211174,
+          "mean_latency_ms": 0.05772909692799052,
+          "mean_tokens": 16.458333333333332,
+          "successful_tasks": 48,
+          "total_tasks": 48,
+          "metrics": {
+            "majority_bug_evasion_rate": 100.0,
+            "ex_accuracy": 100.0,
+            "p50_latency_ms": 0.05159107968211174,
+            "mean_latency_ms": 0.05772909692799052,
+            "mean_tokens": 16.458333333333332
+          }
+        }
+      ]
+    },
+    "Self-Correction & Execution Repair": {
+      "description": "Controlled comparative evaluation of Syntactic Refiners, Algebraic Repairs, Profile-Guided Relaxations, and Multi-Tier Refinement.",
+      "winner_variant_id": "multi_tier_repair",
+      "winner_rationale": "Variant 'Multi-Tier Diagnostic Refinement (Argus Synthesized)' (multi_tier_repair) selected as winner with Execution Accuracy of 75.0%, median latency of 0.14 ms, and mean token cost of 0.0 tokens/task. It achieves the superior Pareto frontier balance between task accuracy and operational overhead.",
+      "variants": [
+        {
+          "variant_id": "syntactic_refiner",
+          "variant_name": "Syntactic/Exception Refiner (B2 / MAC-SQL)",
+          "execution_accuracy": 8.333333333333332,
+          "p50_latency_ms": 0.0010890653356909752,
+          "mean_latency_ms": 0.018678537647550304,
+          "mean_tokens": 7.0,
+          "successful_tasks": 4,
+          "total_tasks": 48,
+          "metrics": {
+            "repair_attempt_rate": 25.0,
+            "ex_accuracy": 8.333333333333332,
+            "p50_latency_ms": 0.0010890653356909752,
+            "mean_latency_ms": 0.018678537647550304,
+            "mean_tokens": 7.0
+          }
+        },
+        {
+          "variant_id": "algebraic_repair",
+          "variant_name": "Zero-Token Algebraic Repair (Argus-SQL)",
+          "execution_accuracy": 54.166666666666664,
+          "p50_latency_ms": 0.1287859631702304,
+          "mean_latency_ms": 0.23051979466496655,
+          "mean_tokens": 0.0,
+          "successful_tasks": 26,
+          "total_tasks": 48,
+          "metrics": {
+            "repair_attempt_rate": 45.83333333333333,
+            "ex_accuracy": 54.166666666666664,
+            "p50_latency_ms": 0.1287859631702304,
+            "mean_latency_ms": 0.23051979466496655,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "profile_guided_repair",
+          "variant_name": "Profile-Guided Range & Literal Repair (AskData)",
+          "execution_accuracy": 29.166666666666668,
+          "p50_latency_ms": 0.006059999577701092,
+          "mean_latency_ms": 0.03261556654858092,
+          "mean_tokens": 0.0,
+          "successful_tasks": 14,
+          "total_tasks": 48,
+          "metrics": {
+            "repair_attempt_rate": 20.833333333333336,
+            "ex_accuracy": 29.166666666666668,
+            "p50_latency_ms": 0.006059999577701092,
+            "mean_latency_ms": 0.03261556654858092,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "grain_fanout_repair",
+          "variant_name": "Grain Fanout Repair (GrainSQL / Wren-SQL)",
+          "execution_accuracy": 8.333333333333332,
+          "p50_latency_ms": 0.0014540273696184158,
+          "mean_latency_ms": 0.006890002017219861,
+          "mean_tokens": 0.0,
+          "successful_tasks": 4,
+          "total_tasks": 48,
+          "metrics": {
+            "repair_attempt_rate": 29.166666666666668,
+            "ex_accuracy": 8.333333333333332,
+            "p50_latency_ms": 0.0014540273696184158,
+            "mean_latency_ms": 0.006890002017219861,
+            "mean_tokens": 0.0
+          }
+        },
+        {
+          "variant_id": "multi_tier_repair",
+          "variant_name": "Multi-Tier Diagnostic Refinement (Argus Synthesized)",
+          "execution_accuracy": 75.0,
+          "p50_latency_ms": 0.14038605149835348,
+          "mean_latency_ms": 0.1724845618203593,
+          "mean_tokens": 0.0,
+          "successful_tasks": 36,
+          "total_tasks": 48,
+          "metrics": {
+            "repair_attempt_rate": 100.0,
+            "ex_accuracy": 75.0,
+            "p50_latency_ms": 0.14038605149835348,
+            "mean_latency_ms": 0.1724845618203593,
+            "mean_tokens": 0.0
+          }
+        }
+      ]
+    }
+  }
+}

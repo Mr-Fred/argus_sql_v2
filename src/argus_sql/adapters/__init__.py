@@ -14,6 +14,14 @@ from argus_sql.adapters.exceptions import LLMAdapterTransportError
 from argus_sql.adapters.llm_batch_client import OpenAICompatibleBatchClient
 from argus_sql.adapters.llm_batch_client import extract_sql_from_completion
 from argus_sql.adapters.llm_batch_client import validate_endpoint_security
+# Re-export zero-cloud-spend loopback local GPU adapter (vLLM/Ollama/llama.cpp).
+from argus_sql.adapters.local_llm_client import LOCAL_BACKEND_PRESETS
+from argus_sql.adapters.local_llm_client import LocalBackendPreset
+from argus_sql.adapters.local_llm_client import LocalGPUOpenAIBatchClient
+from argus_sql.adapters.local_llm_client import derive_local_models_url
+from argus_sql.adapters.local_llm_client import discover_local_models
+from argus_sql.adapters.local_llm_client import resolve_local_backend_preset
+from argus_sql.adapters.local_llm_client import validate_local_loopback_url
 # Re-export port protocol, cache handle, and completion dataclasses.
 from argus_sql.adapters.types import BatchLLMPort
 from argus_sql.adapters.types import LLMCompletionRequest
@@ -44,6 +52,9 @@ __all__ = [
     "LLMAdapterTransportError",
     "LLMCompletionRequest",
     "LLMCompletionResponse",
+    "LOCAL_BACKEND_PRESETS",
+    "LocalBackendPreset",
+    "LocalGPUOpenAIBatchClient",
     "OpenAICompatibleBatchClient",
     "SchemaGuidedDiagnosticSynthesizer",
     "VertexBatchPredictionRunner",
@@ -53,10 +64,14 @@ __all__ = [
     "build_intent_llm_client",
     "build_live_llm_client",
     "build_vertex_generate_payload",
+    "derive_local_models_url",
+    "discover_local_models",
     "extract_sql_from_completion",
     "load_dotenv_defaults",
     "parse_thinking_budget",
+    "resolve_local_backend_preset",
     "resolve_thinking_budget",
     "strip_cached_schema_from_user_prompt",
     "validate_endpoint_security",
+    "validate_local_loopback_url",
 ]

@@ -9,7 +9,9 @@ from collections.abc import Sequence
 import pathlib
 import subprocess
 
+from argus_sql.evaluation.bird_metrics import adjust_p_values_holm_bonferroni
 from argus_sql.evaluation.bird_metrics import compute_mcnemar_p_value
+from argus_sql.evaluation.bird_metrics import compute_wilcoxon_signed_rank_p_value
 from argus_sql.evaluation.exceptions import EvaluationError
 from argus_sql.evaluation.feedback_bundle import build_feedback_bundle
 from argus_sql.evaluation.feedback_bundle import serialize_feedback_bundle
@@ -239,18 +241,38 @@ def render_feedback_triage_markdown(
       "",
       "## 2. Leaderboard Summary",
       "",
-      "| Suite | System | Tasks | EX (%) | Simple | Mod. | Chall. | R-VES | p50 (ms) | Mean Tok |",
-      "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+      (
+          "| Suite | System | Tasks | EX (%) [95% CI] | Simple | Mod. | Chall. | "
+          "R-VES | SFR (%) | Oracle@K | Escapes | Unc. p50 (ms) | Mid. (ms) | Mean Tok |"
+      ),
+      (
+          "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | "
+          ":---: | :---: | :---: | :---: | :---: | :---: | :---: |"
+      ),
   ]
 
   # Render every suite/system leaderboard row for side-by-side comparison.
   for suite in bundle.suites:
     for s in suite.summaries:
+      # Render 95% Wilson CI alongside EX% when v2 confidence bounds exist.
+      ci_cell = (
+          f"**{s.ex_overall:.1f}** [{s.ex_ci95_low:.1f}, {s.ex_ci95_high:.1f}]"
+          if s.ex_ci95_high > 0.0
+          else f"**{s.ex_overall:.1f}**"
+      )
+      # Display reconstructed uncached latency so cache hits never skew p50.
+      unc_p50 = (
+          s.median_uncached_latency_ms
+          if s.median_uncached_latency_ms > 0.0
+          else s.median_latency_ms
+      )
       lines.append(
           f"| {suite.suite_name} | `{s.system_name}` | {s.total_tasks} | "
-          f"**{s.ex_overall:.1f}** | {s.ex_simple:.1f} | {s.ex_moderate:.1f} | "
+          f"{ci_cell} | {s.ex_simple:.1f} | {s.ex_moderate:.1f} | "
           f"{s.ex_challenging:.1f} | {s.r_ves_overall:.1f} | "
-          f"{s.median_latency_ms:.1f} | {s.mean_tokens:.0f} |"
+          f"{s.silent_failure_rate_pct:.1f} | {s.raw_oracle_ex:.1f} | "
+          f"{s.oracle_escape_count} ({s.zero_token_escape_count}) | "
+          f"{unc_p50:.1f} | {s.median_middleware_ms:.1f} | {s.mean_tokens:.0f} |"
       )
 
   # Resolve Clean and Voice splits to compute paired statistical significance.
@@ -258,24 +280,46 @@ def render_feedback_triage_markdown(
   clean_map = dict(clean_suite.records_by_system) if clean_suite else {}
   voice_map = dict(voice_suite.records_by_system) if voice_suite else {}
 
-  # Append exact paired McNemar significance vs baselines when available.
-  if target_system in clean_map:
-    target_clean = clean_map[target_system]
+  # Fall back cleanly when bundle evaluates Synthesized Argus-SQL without legacy label.
+  eff_target = target_system
+  if eff_target not in clean_map and "Synthesized Argus-SQL" in clean_map:
+    eff_target = "Synthesized Argus-SQL"
+
+  # Append exact paired McNemar (with Holm-Bonferroni FWER adjustment) and
+  # paired Wilcoxon signed-rank tests on reconstructed uncached latency.
+  if eff_target in clean_map:
+    target_clean = clean_map[eff_target]
+    peer_rows: list[tuple[str, float, float]] = []
     for base_name, base_recs in clean_map.items():
-      if base_name != target_system and len(base_recs) == len(target_clean):
-        p_val = compute_mcnemar_p_value(base_recs, target_clean)
-        lines.append("")
+      if base_name != eff_target and len(base_recs) == len(target_clean):
+        p_mcnemar = compute_mcnemar_p_value(base_recs, target_clean)
+        p_wilcox = compute_wilcoxon_signed_rank_p_value(
+            [r.uncached_total_ms for r in base_recs],
+            [r.uncached_total_ms for r in target_clean],
+        )
+        peer_rows.append((base_name, p_mcnemar, p_wilcox))
+    if peer_rows:
+      holm_ps = adjust_p_values_holm_bonferroni([r[1] for r in peer_rows])
+      lines.extend([
+          "",
+          f"### Paired Significance vs. `{eff_target}` (Clean, N={len(target_clean)})",
+          "",
+          "| Baseline | Raw McNemar $p$ | Holm-Bonferroni $p$ | Uncached Latency Wilcoxon $p$ |",
+          "| :--- | :---: | :---: | :---: |",
+      ])
+      for (base_name, raw_p, wil_p), holm_p in zip(
+          peer_rows, holm_ps, strict=True
+      ):
         lines.append(
-            f"- **Paired McNemar (`{target_system}` vs `{base_name}`, Clean, "
-            f"N={len(target_clean)})**: `p = {p_val:.3e}`"
+            f"| `{base_name}` | `{raw_p:.3e}` | `{holm_p:.3e}` | `{wil_p:.3e}` |"
         )
 
-  # Deep-dive into `target_system` per-DB accuracy and root-cause clusters.
-  primary_recs = clean_map.get(target_system, ())
+  # Deep-dive into `eff_target` per-DB accuracy and root-cause clusters.
+  primary_recs = clean_map.get(eff_target, ())
   if primary_recs:
     lines.extend([
         "",
-        f"## 3. Per-Database Accuracy (`{target_system}` Clean Split)",
+        f"## 3. Per-Database Accuracy (`{eff_target}` Clean Split)",
         "",
         "| Database (`db_id`) | Tasks | EX (%) |",
         "| :--- | :---: | :---: |",
@@ -286,7 +330,7 @@ def render_feedback_triage_markdown(
     clusters = cluster_system_failures(primary_recs)
     lines.extend([
         "",
-        f"## 4. Ranked Failure Clusters (`{target_system}`)",
+        f"## 4. Ranked Failure Clusters (`{eff_target}`)",
         "",
     ])
     if not clusters:
@@ -305,7 +349,7 @@ def render_feedback_triage_markdown(
         )
 
   # Surface Clean-vs-Voice ASR canonicalization regressions when paired.
-  voice_recs = voice_map.get(target_system, ())
+  voice_recs = voice_map.get(eff_target, ())
   if primary_recs and voice_recs:
     drifts = extract_voice_drift_cases(primary_recs, voice_recs)
     lines.extend(["", "## 5. Spoken Voice-BIRD Drift Analysis", ""])
@@ -412,6 +456,7 @@ def export_feedback_artifacts(
     bundle_filename: str = "bird_feedback_bundle.json",
     triage_filename: str = "triage_report.md",
     repo_root: pathlib.Path | None = None,
+    target_system: str = "Argus-SQL",
 ) -> tuple[pathlib.Path, pathlib.Path]:
   """Builds and writes a verified `FeedbackBundle` JSON + triage Markdown.
 
@@ -424,6 +469,7 @@ def export_feedback_artifacts(
     bundle_filename: Output JSON bundle filename.
     triage_filename: Output Markdown triage report filename.
     repo_root: Optional root boundary confining output writes.
+    target_system: Primary pipeline name highlighted in triage sections.
 
   Returns:
     Pair `(bundle_json_path, triage_markdown_path)`.
@@ -447,6 +493,6 @@ def export_feedback_artifacts(
   triage_dest = write_confined_file(
       boundary,
       resolved_out / triage_filename,
-      render_feedback_triage_markdown(bundle),
+      render_feedback_triage_markdown(bundle, target_system=target_system),
   )
   return bundle_dest, triage_dest

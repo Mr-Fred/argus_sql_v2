@@ -11,6 +11,7 @@ import pathlib
 import stat
 import subprocess
 
+from argus_sql.guardrails.clean_room_scanner import build_isolated_git_env
 from argus_sql.guardrails.exceptions import GuardrailError
 from argus_sql.guardrails.types import GuardrailSeverity
 from argus_sql.guardrails.types import LeakFinding
@@ -144,6 +145,7 @@ def install_git_hooks(
           ],
           capture_output=True,
           text=True,
+          env=build_isolated_git_env(),
           check=False,
       )
       if proc.returncode != 0:
@@ -175,6 +177,7 @@ def verify_git_hooks_active(repo_root: pathlib.Path) -> tuple[LeakFinding, ...]:
       ["git", "-C", str(resolved_root), "config", "--local", "--get", "core.hooksPath"],
       capture_output=True,
       text=True,
+      env=build_isolated_git_env(),
       check=False,
   )
   configured_rel = proc.stdout.strip()
@@ -238,6 +241,7 @@ def bootstrap_clean_git_config(
     )
 
   # Populate local Git author keys only when unset so personal clones keep theirs.
+  git_env = build_isolated_git_env()
   defaults = (("user.name", default_name), ("user.email", default_email))
   for key, fallback in defaults:
     try:
@@ -246,6 +250,7 @@ def bootstrap_clean_git_config(
           ["git", "-C", str(resolved_root), "config", "--local", "--get", key],
           capture_output=True,
           text=True,
+          env=git_env,
           check=False,
       )
       # Write clean no-reply identity only when local configuration is blank.
@@ -254,6 +259,7 @@ def bootstrap_clean_git_config(
             ["git", "-C", str(resolved_root), "config", "--local", key, fallback],
             capture_output=True,
             text=True,
+            env=git_env,
             check=False,
         )
         if set_proc.returncode != 0:

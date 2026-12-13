@@ -1,6 +1,15 @@
 """Configuration and equivalence-cluster contracts for consensus arbitration."""
 
+from collections.abc import Sequence
 import dataclasses
+from typing import Protocol
+from typing import runtime_checkable
+
+# Invariant: import contracts for candidate evaluation and verification.
+from argus_sql.contracts.types import ExecutionOutcome
+from argus_sql.contracts.types import LinkedSchemaContext
+from argus_sql.contracts.types import SQLCandidate
+from argus_sql.contracts.types import VerifiedCandidate
 
 
 # Tunable weights governing Argus invariant-weighted execution consensus.
@@ -39,7 +48,34 @@ class ConsensusCluster:
     total_score: Summed invariant-adjusted weight plus diversity bonus.
   """
 
+  # Invariant: cluster signature derived from row content hashes.
   result_signature: str
   member_indices: tuple[int, ...]
   distinct_strategies: tuple[str, ...]
   total_score: float
+
+
+# Domain port interface for query judges and consensus arbiters.
+@runtime_checkable
+class QueryJudgePort(Protocol):
+  """Port interface for query arbiters and hypothesis judges."""
+
+  def select_best_candidate(
+      self,
+      candidates: Sequence[SQLCandidate],
+      outcomes: Sequence[ExecutionOutcome],
+      linked_context: LinkedSchemaContext,
+      question: str,
+  ) -> VerifiedCandidate:
+    """Selects the optimal verified SQL candidate from executed hypotheses.
+
+    Args:
+      candidates: Sequence of generated SQL candidate hypotheses.
+      outcomes: ExecutionOutcome instances aligned 1-to-1 with candidates.
+      linked_context: LinkedSchemaContext with grounded schema metadata.
+      question: Natural language question or canonical utterance.
+
+    Returns:
+      Winning VerifiedCandidate contract.
+    """
+    ...

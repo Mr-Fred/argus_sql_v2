@@ -3,8 +3,8 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage[margin=0.78in]{geometry}
-\usepackage{amsmath,amssymb,amsfonts}
+\usepackage[margin=0.76in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{graphicx}
@@ -19,20 +19,33 @@
   linkcolor=blue!60!black,
   citecolor=blue!60!black,
   urlcolor=blue!60!black,
-  pdftitle={Argus-SQL: Finding the Accuracy-Latency Sweet Spot in Natural Language and Voice-to-SQL},
+  pdftitle={Argus-SQL: From Systems of Intelligence to Systems of Action},
   pdfauthor={Independent Research}
 }
 
-\setlength{\columnsep}{0.26in}
-\emergencystretch=1.2em
-\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
-\setlist[enumerate]{leftmargin=1.5em,itemsep=2pt,topsep=3pt}
+\setlength{\columnsep}{0.25in}
+\emergencystretch=1.4em
+\setlist[itemize]{leftmargin=1.35em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.45em,itemsep=2pt,topsep=3pt}
 
-\title{\textbf{Argus-SQL: Finding the Accuracy--Latency Sweet Spot in Natural Language and Voice-to-SQL via Value-Grounded Foreign-Key Closure and Semantic Invariant Verification}}
+% Theorem environments for formal guarantees
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{definition}{Definition}
+
+% Three-tier epistemic discipline tags
+\newcommand{\epFormal}{\textnormal{\textsc{[Formal Proof]}}}
+\newcommand{\epStat}{\textnormal{\textsc{[Statistical Proof]}}}
+\newcommand{\epArch}{\textnormal{\textsc{[Architectural Analysis]}}}
+\newcommand{\epHist}{\textnormal{\textsc{[Historical Autopsy]}}}
+\newcommand{\pending}{\textit{[Pending Live Execution]}}
+\newcommand{\pendshort}{\textit{[Pending]}}
+
+\title{\textbf{Argus-SQL: From Systems of Intelligence to Systems of Action --- Longitudinal Evolution, Controlled Operator Attribution, and Deterministic Verification Middleware for the Agentic Data Cloud}}
 
 \author{
   \textbf{Independent Research Manuscript}\\
-  \small Clean-Room Open Research Framework (\texttt{argus-sql v0.1.0})\\
+  \small Clean-Room Open Research Framework (\texttt{argus-sql})\\
   \small \textit{Personal scholarly work; unaffiliated with and unendorsed by any employer.}
 }
 
@@ -42,192 +55,597 @@
 \maketitle
 
 \begin{abstract}
-Natural Language to SQL (NL2SQL) stands poised to become the foundational execution substrate of conversational and voice-driven user interfaces over enterprise-scale relational data. Yet a rigorous gap separates current academic leaderboard pipelines on benchmarks such as BIRD-SQL from interactive, voice-ready deployment: monolithic single-pass prompts collapse under schema overload and dirty cell literals, whereas brute-force multi-agent ensembles achieve high Execution Accuracy (EX) only by sampling dozens of homogeneous completions at prohibitive token cost and multi-second latency—while remaining vulnerable to correlated dialect hallucinations.
+Enterprise data platforms are undergoing a structural transition from human-speed dashboards (\emph{Systems of Intelligence}) to autonomous, always-on analytical agents (\emph{Systems of Action}). In this regime, Natural Language to SQL (NL2SQL) faces an acute reliability barrier: the \emph{Silent Failure Trap}, in which generated queries are syntactically valid and return non-empty, plausible rows that are semantically wrong or trigger runaway cloud compute scans. While commercial cloud platforms invest in macro-level metadata catalogs, semantic layers, and conversational APIs, academic Text-to-SQL research concentrates on micro-level schema linking, value grounding, and candidate verification---rarely unifying the two under controlled attribution.
 
-In this paper, we conduct a systematic compositional study of modern NL2SQL paradigms (\texttt{DIN-SQL}, \texttt{DAIL-SQL}, \texttt{MAC-SQL}, \texttt{MCS-SQL}, \texttt{CHESS}, and \texttt{CHASE-SQL}) and isolate five structural failure modes that govern real-world relational querying: (F1) spoken ASR disfluencies, lowercase multi-sentence drift, and colloquial quantifiers, (F2) dirty database cell-value drift and hierarchy shadowing, (F3) foreign-key bridge-table pruning collapse, (F4) silent SQLite dialect bugs (integer-division truncation, unfiltered \texttt{NULL} extrema, bare timestamp-to-date string comparisons, and missing window ranks), and (F5) naive majority-voting tyranny. By recombining orthogonal linking operators with deterministic post-execution verification, we propose \textbf{Argus-SQL}, a four-stage hybrid architecture uniting: (1) a \emph{Voice \& Intent Canonicalizer}, (2) an offline \emph{Hierarchy-Aware Character 3-Gram Value Index paired with Foreign-Key Discounted Steiner Closure}, (3) \emph{Complexity-Gated Diverse Batch Synthesis} ($K=1$ fast-path routing for simple utterances vs.\ $K=3$ orthogonal strategies for analytical queries), and (4) a \emph{12-Invariant Semantic Verifier with Zero-Token Algebraic Dialect Repair and Lexicographic Execution Consensus}. To attribute accuracy gains without confounding LLM backbones or $20\times$ multi-agent call budgets, we benchmark \textbf{Argus-SQL} against six progressive, backbone-matched controlled operator baselines: \emph{Raw DDL}, \emph{Metadata-Enriched DDL}, \emph{Lexical-Pruning CoT}, \emph{Execution-Guided Refiner}, \emph{Value-Grounded Majority Vote}, and an \texttt{MCS-SQL}/\allowbreak\texttt{CHESS}-style \emph{Execution-Preview LLM Judge}. Evaluated live with \texttt{gemini-3.7-flash} across $1{,}540$ pipeline runs (7 systems $\times$ 220 queries) on an 11-database stratified \texttt{BIRD Mini-Dev} slice ($N=110$ Clean and $N=110$ spoken \texttt{Voice-BIRD} queries), \textbf{Argus-SQL} ranks \textbf{\#1 of 7} on spoken \texttt{Voice-BIRD}—achieving $77.3\%$ Voice EX ($78.0$ Voice R-VES, $360.3$\,ms Voice p50 latency, and $+1.8$ EX points above Clean with zero Clean-to-Voice degradation), with significant gains over Raw DDL ($69.1\%$, exact McNemar $p = 0.022$) as well as Lexical-Pruning CoT and Execution-Guided Refiner ($70.9\%$, $p = 0.039$), and higher EX than Execution-Preview LLM Judge ($72.7\%$), Metadata-Enriched DDL ($73.6\%$), and Value-Grounded Majority Vote ($74.5\%$). On Clean text, \textbf{Argus-SQL} ($75.5\%$ EX, $76.8$ Clean R-VES) trails Value-Grounded Majority Vote ($77.3\%$ EX, $78.0$ R-VES) and Execution-Preview LLM Judge ($76.4\%$ EX, $77.0$ R-VES) by two and one queries, respectively (neither Clean difference significant at $N=110$, exact McNemar $p \geq 0.227$ across all baselines). Metadata-Enriched DDL alone lifts Raw DDL EX by $+1.8$ (Clean) and $+4.5$ (Voice) points. On our 48-query verification suite, \textbf{Argus-SQL} achieves $100.0\%$ Clean and Voice EX, outperforming Value-Grounded Majority Vote ($p = 5.96 \times 10^{-8}$) and beating Execution-Preview LLM Judge on spoken \texttt{Voice-BIRD} ($100.0\%$ vs.\ $70.8\%$, $p = 1.56 \times 10^{-2}$) at $18.7\%$ lower token cost.
+We report a four-generation longitudinal study and clean-room synthesis of \textbf{Argus-SQL}, enforcing an explicit three-tier epistemic discipline separating \epFormal{}, \epStat{}, and \epArch{}. First, a Phase~I exploratory autopsy ($N=77$) documents why our initial five-layer agentic design collapsed ($45.45\%$ Strict Execution Accuracy [EX], $171.3$\,s average latency) under table-level semantic dilution, upfront JSON planning traps, and reactive compiler-error retries, and how synthesizing content-aware profiling with deterministic execution guardrails lifted Gen~2 Strict EX to $66.23\%$ ($+20.78$ points) while exposing severe latency ($155.5$\,s) and majority-voting limits. Second, on a controlled, backbone-matched seven-system operator ladder over the full public Clean \texttt{BIRD Mini-Dev} benchmark ($N=498$, \texttt{gemini-3.7-flash}), Gen~3 \textbf{Argus-SQL} attains $73.1\%$ EX ($364/498$, $95\%$ Wilson CI $[69.0, 76.8]$, $72.3$ R-VES, $30.5$\,s p50), delivering a significant gain over Raw DDL ($68.5\%$, exact McNemar $p = 1.17 \times 10^{-4}$, Holm--Bonferroni $p = 7.01 \times 10^{-4}$) and nominal gains over Lexical-Pruning CoT ($71.1\%$, $p = 0.041$) and Execution-Guided Refiner ($71.3\%$, $p = 0.035$), while remaining statistically indistinguishable from Metadata-Enriched DDL ($71.3\%$, $p = 0.064$), Execution-Preview LLM Judge ($71.5\%$, $p = 0.057$), and Value-Grounded Majority Vote ($72.1\%$, $p = 0.227$). Crucially, forensic triage exposes two foundational facts: (i) $89.8\%$--$99.3\%$ of all live failures across the ladder are \emph{silent} non-empty errors, and (ii) $121/134$ ($90.3\%$) of \textbf{Argus-SQL}'s residual Clean errors are unflagged business-logic or aggregation drift rather than syntax or dialect bugs. Third, we prove two formal guarantees---\textbf{Theorem~1} (Lexicographic Invariant-Weighted Consensus Dominance) and \textbf{Theorem~2} (Deterministic Read-Only Mutation Interception and BigQuery \texttt{dry\_run} Scan-Cost Ceiling via invariant \texttt{I13\_\allowbreak UNPARTITIONED\_\allowbreak FULL\_\allowbreak SCAN})---validated on a $48$-task deterministic mechanism oracle ($100.0\%$ unit verification in $<10$\,ms). Finally, we specify clean-room protocols for pending live closure runs covering reasoning-budget isolation (Phase~A), zero-leakage cloud-context emulation (Phase~B), and live Google Cloud BigQuery, Conversational Analytics API, and \texttt{Argus-MCP} middleware validation on migrated \texttt{BIRD Mini-Dev} and \texttt{Spider 2.0-Lite} (Phase~C), with a preliminary $N=110$ spoken \texttt{Voice-BIRD} extensibility slice preserved in Appendix~\ref{app:voice}.
 \end{abstract}
 
-\section{Introduction}
+% ============================================================================
+\section{Introduction: From Systems of Intelligence to Systems of Action}
+\label{sec:intro}
+\noindent\textbf{Epistemic Status:} \epArch{} (industry framing) and \epStat{} (headline Clean $N=498$ findings summarized from \S\ref{sec:phase2}).
 
-The emergence of capable Large Language Models (LLMs) has catalyzed a fundamental shift in human--computer interaction: rather than navigating rigid dashboards or hand-authoring analytical queries, users increasingly expect to express intent directly in natural language—and, as voice becomes a primary ambient interface, through spontaneous spoken utterances. Within this paradigm, Natural Language to SQL (NL2SQL) occupies a uniquely high-leverage position. Unlike free-form retrieval-augmented generation, which struggles to aggregate millions of records faithfully, translating user intent into executable relational algebra allows a conversational interface to query gigabytes or terabytes of structured data with mathematical precision.
+For three decades, enterprise analytics operated primarily as \emph{Systems of Intelligence}: human analysts inspected dashboards, validated suspicious aggregates visually, and iterated interactively on SQL queries. As modern cloud data platforms evolve toward an \emph{Agentic Data Cloud}~\cite{googlecloudnext2026agentic}, organizations are deploying autonomous 24/7 data agents designed to act directly on structured warehouses---rebalancing inventory, flagging fraud, adjusting pricing, or escalating clinical alerts---transforming data infrastructure into \emph{Systems of Action}.
 
-Early cross-domain benchmarks such as Spider~\cite{yu2018spider} catalyzed foundational work on n-gram schema--value linking~\cite{guo2019irnet,lin2020bridge,li2023resdsql} and relation-aware foreign-key graph encoding~\cite{wang2020ratsql}, demonstrating that neural models could master textbook relational syntax over clean, compact schemas. However, the introduction of the \textbf{BIRD-SQL} benchmark~\cite{li2023bird} exposed how severely textbook assumptions break down on realistic databases characterized by wide tables, noisy and abbreviated string cells, cryptic column identifiers, multi-hop foreign-key graphs, and domain-specific arithmetic formulas (\emph{external evidence}). When spoken voice interfaces are layered atop such databases, Automatic Speech Recognition (ASR) disfluencies (\emph{``uh,'' ``you know''}), word stutters, spoken cardinals (\emph{``top five''}), and colloquial shorthand (\emph{``Calif,'' ``LA county''}) compound schema and value ambiguity even further.
+This operational shift fundamentally alters the failure tolerance of Natural Language to SQL (NL2SQL). When a human analyst views an anomalous bar chart, a subtle SQLite integer-division truncation (\texttt{SUM(a) / SUM(b)} returning \texttt{0}), an unfiltered ascending \texttt{NULL} extremum, or a 1-to-many join fanout is often caught by domain intuition. When an autonomous agent executes SQL programmatically inside a multi-step action workflow, however, \textbf{silent semantic failures}---queries that parse cleanly, execute without error, and return plausible non-empty rows containing wrong numbers---propagate undetected into downstream decisions. On our full live Clean \texttt{BIRD Mini-Dev} evaluation ($N=498$, \S\ref{sec:phase2}), between \textbf{$89.8\%$ and $99.3\%$} of every system's errors are silent non-empty mismatches, not syntax exceptions. Simultaneously, in consumption-billed cloud warehouses such as Google BigQuery, an unguarded analytical query missing a partition predicate can silently scan terabytes of storage without increasing wall-clock latency proportionally~\cite{deochake2025costaware}.
 
-Recent leaderboard entries have pushed BIRD Execution Accuracy steadily upward through decomposed Chain-of-Thought prompting~\cite{wei2022cot,pourreza2023dinsql}, code-style DDL representations~\cite{gao2024dailsql}, multi-agent syntax refiners~\cite{wang2025macsql}, locality-sensitive cell retrieval~\cite{talaei2024chess}, and large-sample multi-path or multiple-choice ensembles~\cite{lee2025mcssql,li2024supersql,pourreza2025chasesql}. Yet practitioners and reviewers confront two unresolved scientific questions:
-\begin{enumerate}
-  \item \textbf{Controlled Operator Attribution}: When LLM backbone and candidate budget $K \in \{1, 3\}$ are held strictly constant, which specific linking, refinement, and selection operators actually drive gains across each failure mode—and where do popular operators silently fail?
-  \item \textbf{The Voice-Ready Sweet Spot}: Can sub-millisecond, zero-token semantic invariant verification and algebraic repair match or exceed an extra LLM Judge pass without incurring $20\times$ sampling costs or succumbing to correlated dialect and spoken ASR errors?
-\end{enumerate}
+Early cross-domain benchmarks such as Spider~\cite{yu2018spider} stimulated foundational neural schema-linking architectures~\cite{guo2019irnet,wang2020ratsql,lin2020bridge,li2023resdsql}, while \textbf{BIRD-SQL}~\cite{li2023bird} and \textbf{Spider 2.0}~\cite{lei2025spider2} shifted attention toward dirty cell literals, multi-hop foreign-key graphs, external business formulas, and enterprise cloud dialects. Yet an unhelpful divide persists between two worlds: commercial cloud platforms~\cite{snowflake2025cortex,databricks2025genie,gcp2025caapi} focus on the \emph{macro context and governance plane} (catalogs, metric definitions, verified queries, access control), whereas academic leaderboards~\cite{pourreza2023dinsql,gao2024dailsql,wang2025macsql,talaei2024chess,lee2025mcssql,pourreza2025chasesql} optimize \emph{micro linking and verification operators}, often confounding $20\times$ candidate budgets and differing LLM backbones.
 
-\paragraph{Contributions.} This work presents an empirical, engineering-grounded progression from baseline failure diagnosis to hybrid system synthesis:
+\paragraph{Overarching Research Objective.}
+Through longitudinal failure analysis (Gen~1 $\to$ Gen~4) and strictly controlled, clean-room operator experiments, we seek to determine which deterministic grounding, relational grain-linking, semantic invariant verification, and pre-execution cost-governance operators provably reduce silent semantic errors and compute waste in Natural Language to SQL---and to evaluate how composing these operators as an open middleware layer (\textbf{Argus-SQL}) complements a production Agentic Data Cloud (empirically scoped to Clean \texttt{BIRD Mini-Dev} and live Google Cloud BigQuery + Conversational Analytics) to transition enterprise NL2SQL from a passive \emph{System of Intelligence} into a verifiable \emph{System of Action}.
+
+\paragraph{Three-Tier Epistemic Discipline.}
+To ensure reviewers never conflate mathematical guarantees, empirical statistics, and architectural synthesis, every section and headline claim in this manuscript carries one of three explicit evidentiary labels:
 \begin{itemize}
-  \item \textbf{Five-Mode Failure Taxonomy (\S\ref{sec:taxonomy})}: We formalize five recurring failure modes spanning spoken intent drift, dirty cell literals, broken foreign-key join subgraphs, silent SQLite arithmetic/\texttt{NULL} semantics, and majority-voting tyranny.
-  \item \textbf{FK-Discounted Steiner Schema Linking (\S\ref{sec:linking})}: Building on classical relational Steiner-tree join discovery~\cite{bhalotia2002banks,hristidis2002discover} and relation-aware schema linking~\cite{wang2020ratsql,li2023resdsql}, we show that naive lexical linking suffers a dual pathology—exploding on star schemas via shared \texttt{*\_id} keys while dropping lexically opaque bridge tables—and resolve both via surrogate-key seed discounting plus shortest-path foreign-key closure paired with hierarchy-aware character 3-gram value indexing.
-  \item \textbf{Semantic Invariant Verification \& Zero-Token Algebraic Repair (\S\ref{sec:verification})}: Moving beyond syntax-only refiners~\cite{wang2025macsql,chen2023teaching} and extra-call LLM judges~\cite{lee2025mcssql,talaei2024chess}, \textbf{Argus-SQL} audits execution results against twelve dialect, intent, and relational invariants, deterministically repairing SQLite integer truncation across \texttt{SELECT} and \texttt{ORDER BY} clauses, guarding ascending \texttt{NULL} extrema, deduplicating 1-to-many join fanouts, rewriting display-name \texttt{GROUP BY} clauses onto unique join keys, and wrapping sub-day timestamp columns in \texttt{DATE(col)} in $<1$\,ms with zero extra LLM tokens.
-  \item \textbf{Controlled Clean-Room Operator Suite (\S\ref{sec:experiments})}: Rather than conflating disparate 20-call multi-agent codebases, we implement six controlled, backbone-matched operator baselines (from Raw DDL through Execution-Preview LLM Judge) alongside \textbf{Argus-SQL} and five leave-one-out ablations, paired with a SHA-256-verified split-environment evaluation harness.
+  \item \epFormal{} --- Mathematically proven theorems, algorithmic properties, or deterministic safety/unit-oracle invariants.
+  \item \epStat{} --- Live LLM evaluations on public benchmarks with exact two-sided paired McNemar tests~\cite{mcnemar1947note}, Holm--Bonferroni family-wise error correction~\cite{holm1979simple}, and $95\%$ Wilson confidence intervals~\cite{wilson1927probable}, explicitly reporting non-significance whenever $p \ge 0.05$.
+  \item \epArch{} --- Informed synthesis of public vendor specifications and design trade-offs not tested head-to-head across every commercial cloud platform.
 \end{itemize}
 
 \begin{table*}[t]
 \centering
 \small
-\caption{Architectural decomposition and officially reported public BIRD-SQL Dev Execution Accuracy (EX \%) of published multi-agent NL2SQL frameworks~\cite{dong2023c3sql,pourreza2023dinsql,gao2024dailsql,wang2025macsql,lee2025mcssql,talaei2024chess,pourreza2025chasesql}. Published systems vary simultaneously in LLM backbone, few-shot retrieval, and 10--25-call agent budgets; in \S\ref{sec:experiments}, we isolate their core linking, refinement, voting, and LLM-judge operators under a single controlled backbone ($K \in \{1,3\}$).}
-\label{tab:literature_landscape}
+\caption{Summary of the five falsifiable Research Questions (RQ1--RQ5), their assigned epistemic tier, and exact mathematical or statistical proof criteria governing this study.}
+\label{tab:rqs}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lccccccc}
+\begin{tabular}{@{}clll@{}}
 \toprule
-\textbf{Published System} & \textbf{Voice} & \textbf{Cell Value} & \textbf{FK-Closure} & \textbf{Candidate} & \textbf{Refinement /} & \textbf{Backbone} & \textbf{Published BIRD} \\
-\textbf{(Public Literature)} & \textbf{Canon.} & \textbf{Index} & \textbf{Pruning} & \textbf{Budget $K$} & \textbf{Selection} & \textbf{(Reported)} & \textbf{Dev EX (\%)} \\
+\textbf{RQ} & \textbf{Research Question Focus} & \textbf{Epistemic Tier} & \textbf{Exact Mathematical / Statistical Proof Criterion} \\
 \midrule
-C3-SQL~\cite{dong2023c3sql} & $\times$ & $\times$ & Lexical & $K=10\text{--}20$ & Naive Exec.\ Vote & GPT-3.5 & 50.2 \\
-DIN-SQL~\cite{pourreza2023dinsql} & $\times$ & $\times$ & LLM Linker & $K=1$ (4-Mod) & Generic Self-Corr. & GPT-4 & 50.7 \\
-DAIL-SQL~\cite{gao2024dailsql} & $\times$ & $\times$ & Full DDL & $K=1\text{--}5$ & Masked $k$-Shot + Vote & GPT-4 & 54.8--55.9 \\
-MAC-SQL~\cite{wang2025macsql} & $\times$ & $\times$ & LLM Selector & $K=1 + \text{Ref.}$ & Syntax/Empty Refiner & GPT-4 & 59.4 \\
-MCS-SQL~\cite{lee2025mcssql} & $\times$ & Prompted & Multi-Prompt & $K=20$ & LLM Multiple-Choice & GPT-4 & 63.4 \\
-CHESS~\cite{talaei2024chess} & $\times$ & LSH / MinHash & 3-Step LLM & Multi-Unit & LLM Unit-Test Judge & GPT-4 / Open & 65.0--68.3 \\
-CHASE-SQL~\cite{pourreza2025chasesql} & $\times$ & LSH + Query & Multi-Path & $K=21$ & Pairwise Judge SFT & Gemini 1.5 Pro & 73.0 \\
-\midrule
-\textbf{Argus-SQL (Ours)} & \checkmark & \textbf{3-Gram Hier.} & \textbf{Steiner FK} & \textbf{Adaptive $1 / 3$} & \textbf{12-Inv.\ + Alg.\ Repair} & \textbf{Model-Agnostic} & \textbf{See \S\ref{sec:experiments}} \\
+\textbf{RQ1} & Evolutionary Refutation \& Controlled Operator Attribution & \epStat{} + \epHist{} & Clean \texttt{BIRD Mini-Dev} ($N=498$) 9-arm controlled ladder + Gen~1--2 autopsy ($N=77$, separated); McNemar, Holm--Bonferroni, $95\%$ Wilson CIs, uncached latency. \\
+\textbf{RQ2} & Defeating Silent Semantic Failures \& Majority-Voting Tyranny & \epFormal{} + \epStat{} & \textbf{Theorem~1} (Lexicographic Dominance) + $48$-task unit oracle + live $N=498$ Silent Failure Rate (SFR), repair yield, and Oracle-Escape rate. \\
+\textbf{RQ3} & The $90.3\%$ Semantic Ceiling \& Cloud Context Emulation & \epStat{} + \epArch{} & Zero-leakage LOQO/LODO emulations of Snowflake, Databricks, and Google Cloud context paradigms on Clean \texttt{BIRD Mini-Dev} + public-spec taxonomy. \\
+\textbf{RQ4} & Live Agentic Data Cloud Complementarity (Google Cloud) & \epStat{} (GCP-scoped) & 4-arm live BigQuery evaluation (\texttt{BQ-Raw}, \texttt{GCP-CA-Base}, \texttt{GCP-CA-Catalog}, \texttt{GCP-CA+Argus-MCP}) on migrated \texttt{BIRD} + \texttt{Spider 2.0-Lite}. \\
+\textbf{RQ5} & The 4D System-of-Action Pareto Frontier \& Cloud Cost Safety & \epFormal{} + \epStat{} & \textbf{Theorem~2} ($0\%$ mutation rate + \texttt{I13} byte ceiling) + 4D Pareto frontier (EX, uncached latency, USD/1k queries, GB scanned) + Spearman $\rho$ \& Wilcoxon tests. \\
 \bottomrule
 \end{tabular}%
 }
 \end{table*}
 
-\section{Anatomy \& Failure Taxonomy of NL2SQL}
-\label{sec:taxonomy}
+\paragraph{Scope Decision: Clean-Dev First.}
+Focusing the main manuscript on Clean enterprise NL2SQL (\texttt{BIRD Mini-Dev} $N=498$ plus live BigQuery / \texttt{Spider 2.0-Lite}) sharpens the scientific arc around silent semantic errors and cloud cost governance. The modular spoken \texttt{Voice-BIRD} canonicalizer remains intact, and our completed $N=110$ stratified spoken perturbation slice is documented transparently as an extensibility note in Appendix~\ref{app:voice}. Table~\ref{tab:rqs} summarizes the five falsifiable Research Questions (RQ1--RQ5) that structure the remainder of the paper.
 
-Table~\ref{tab:literature_landscape} synthesizes the design space of modern public BIRD-SQL systems. Rather than viewing these systems as isolated black boxes, we decompose an NL2SQL pipeline into four sequential operators over a database schema $\mathcal{S} = (\mathcal{T}, \mathcal{E}_{\text{FK}})$, database instance $\mathcal{D}$, external evidence $e$, and user utterance $u$:
-\begin{equation}
-  \hat{q} = \mathcal{V}_{\text{arb}} \Big( \mathcal{G}_{\text{syn}} \big( \mathcal{L}_{\text{link}}(\mathcal{S}, \mathcal{D}, \mathcal{C}_{\text{int}}(u, e)) \big), \, \mathcal{D} \Big),
-  \label{eq:pipeline}
-\end{equation}
-where $\mathcal{C}_{\text{int}}$ canonicalizes user intent, $\mathcal{L}_{\text{link}}$ grounds cell values and prunes the schema graph, $\mathcal{G}_{\text{syn}}$ synthesizes $K$ SQL candidates, and $\mathcal{V}_{\text{arb}}$ executes, repairs, and arbitrates among candidates. Inspecting errors across existing instantiations of Eq.~\eqref{eq:pipeline} reveals five orthogonal failure modes:
+% ============================================================================
+\section{Industry vs.\ Research Landscape: Why Two Worlds Must Converge}
+\label{sec:landscape}
+\noindent\textbf{Epistemic Status:} \epArch{} (synthesized exclusively from peer-reviewed literature, public preprints, and public vendor documentation).
 
-\paragraph{F1: Spoken Disfluency \& Quantifier Drift.}
-In voice-first interfaces, ASR transcripts contain conversational preambles (\emph{``uh hey can you please tell me\dots''}), mid-clause fillers (\emph{``you know''}), word stutters, and spoken number tokens (\emph{``top three,'' ``first five''}). Uncleaned transcripts pollute entity-span extraction and cause limit/complexity parsers to misclassify analytical queries.
-
-\paragraph{F2: Dirty Database Cell-Value Drift.}
-Users routinely utter abbreviations or colloquial variants (\emph{``Calif,'' ``LA county,'' ``NY''}), whereas physical tables store normalized strings (\texttt{'California'}, \texttt{'Los Angeles'}, \texttt{'New York'}). Systems lacking a database cell index~\cite{pourreza2023dinsql,gao2024dailsql,wang2025macsql} emit syntactically valid predicates such as \texttt{WHERE state = 'Calif'} that silently evaluate to zero rows.
-
-\paragraph{F3: Star-Schema Overload vs.\ Bridge-Table Collapse.}
-Wide schemas containing legacy or staging tables (\emph{e.g.}, \texttt{frpm\_legacy} alongside \texttt{frpm}) confuse zero-shot full-DDL prompts (Raw DDL and Metadata-Enriched DDL). Conversely, pure lexical column pruning (Lexical-Pruning CoT) fails in two opposite ways: (i) if foreign-key columns such as \texttt{client\_id} receive full lexical credit when the user mentions \emph{``clients,''} every child table in a star schema is falsely retained; (ii) if intermediate junction tables carry lexically opaque names (\emph{e.g.}, \texttt{account\_disp} connecting \texttt{clients} to \texttt{loans}), lexical pruning drops the bridge table entirely, rendering a valid \texttt{JOIN} impossible.
-
-\paragraph{F4: Silent SQLite Dialect \& Formula Bugs.}
-Execution-guided refiners such as \texttt{MAC-SQL}~\cite{wang2025macsql} trigger \emph{only} when SQLite raises a runtime exception or returns an empty result set. On BIRD-SQL, however, two pervasive SQLite semantics produce non-empty, exception-free—yet completely wrong—answers:
+\subsection{Academic Lab Evolution (2020--2026)}
+Academic Text-to-SQL has progressed through three distinct waves, summarized structurally in Table~\ref{tab:literature_landscape}:
 \begin{enumerate}
-  \item \emph{Integer-Division Truncation}: In SQLite, dividing two \texttt{INTEGER} expressions (\texttt{SUM(free\_meals) / SUM(enrollment)}) truncates toward zero, returning \texttt{0} instead of \texttt{0.3125}—and if \texttt{ORDER BY a / b DESC LIMIT k} omits \texttt{REAL} casting, all ratios below $1.0$ tie at \texttt{0}, corrupting top-$k$ rankings.
-  \item \emph{Unfiltered \texttt{NULL} Ascending Extrema}: SQLite treats \texttt{NULL} as smaller than any numeric value. Consequently, \texttt{ORDER BY sat\_score ASC LIMIT 1} silently returns a row with \texttt{NULL} rather than the minimum recorded score whenever \texttt{WHERE sat\_score IS NOT NULL} is omitted.
+  \item \textbf{Schema Linking \& Relational Grammars:} Early Spider-era neural models established value-to-schema alignment and graph encoding, including intermediate representations (\texttt{IRNet}~\cite{guo2019irnet}), relation-aware foreign-key self-attention (\texttt{RAT-SQL}~\cite{wang2020ratsql}), cell-value anchor tagging (\texttt{BRIDGE}~\cite{lin2020bridge}), decoupled skeleton parsing (\texttt{RESDSQL}~\cite{li2023resdsql}), and classical Steiner-tree keyword join discovery (\texttt{BANKS}~\cite{bhalotia2002banks}, \texttt{DISCOVER}~\cite{hristidis2002discover}).
+  \item \textbf{Multi-Agent Prompting \& Large-Sample Ensembles:} On \texttt{BIRD-SQL}~\cite{li2023bird}, LLM pipelines leveraged Chain-of-Thought decomposition~\cite{wei2022cot} and self-consistency~\cite{wang2023selfconsistency} across \texttt{C3-SQL}~\cite{dong2023c3sql}, \texttt{DIN-SQL}~\cite{pourreza2023dinsql}, \texttt{DAIL-SQL}~\cite{gao2024dailsql}, \texttt{SuperSQL}~\cite{li2024supersql}, syntax-driven self-debugging~\cite{chen2023teaching,wang2025macsql}, guided multi-agent error correction (\texttt{SQL-of-Thought}~\cite{chaturvedi2025sqloft}), locality-sensitive cell retrieval with unit-test judges (\texttt{CHESS}~\cite{talaei2024chess}), and large $K=20\text{--}21$ candidate ensembles with multiple-choice or preference-tuned pairwise judges (\texttt{MCS-SQL}~\cite{lee2025mcssql}, \texttt{CHASE-SQL}~\cite{pourreza2025chasesql}).
+  \item \textbf{Automated Profiling, Grain Semantics \& Cloud Cost Awareness:} Recent work tackles the realities of undocumented enterprise warehouses. Shkapenyuk et al.~\cite{shkapenyuk2025metadata} (\texttt{AskData}, \texttt{arXiv:2505.19988}) demonstrated that automated database profiling---extracting value shapes, MinHash join resemblance, LSH literal indices, and statistical distributions---drives top-tier BIRD accuracy without hand-written oracle hints. \texttt{GrainSQL}~\cite{chaudhry2025grainsql} highlighted functional column grain roles (\emph{grain keys, bridges, dimensions, measures}) to prevent aggregation fanout, while open semantic layers such as \texttt{Wren AI}~\cite{wrenai2025mdl} formalize Modeling Definition Language (MDL) business graphs. Crucially, \texttt{Spider 2.0}~\cite{lei2025spider2} exposed a sharp accuracy drop on real cloud dialects (BigQuery, Snowflake), and Deochake and Mukhopadhyay~\cite{deochake2025costaware} demonstrated across $180$ live BigQuery queries over a $230$\,GB StackOverflow dataset that execution latency correlates only weakly with bytes scanned ($r = 0.16$), proving that time-based efficiency metrics such as R-VES~\cite{li2023bird} do not protect against consumption-based cloud cost blowouts.
 \end{enumerate}
 
-\paragraph{F5: Naive Majority-Voting Tyranny \& Pure-Selector Limits.}
-Self-consistency pipelines~\cite{wang2023selfconsistency} select the largest execution equivalence class, actively overriding dialect-correct queries whenever $>50\%$ of samples omit \texttt{CAST(\dots\ AS REAL)} or \texttt{IS NOT NULL}. Even when an extra LLM Judge pass~\cite{lee2025mcssql,talaei2024chess} inspects execution previews (Execution-Preview LLM Judge), any pure selector incurs a second sequential LLM round-trip and remains mathematically upper-bounded by $\text{Oracle}@K$ whenever spoken ASR drift or correlated schema/timestamp traps cause $0/K$ candidates to succeed.
+\begin{table*}[t]
+\centering
+\small
+\caption{Architectural decomposition of published academic Text-to-SQL frameworks (\epArch{}). Public leaderboard results vary simultaneously in LLM backbone, prompt demonstrations, and $10\text{--}25$-call candidate budgets; \S\ref{sec:phase2} isolates core linking, refinement, voting, and judging operators under a single controlled backbone ($K \in \{1,3\}$).}
+\label{tab:literature_landscape}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Published System} & \textbf{Auto Profiling /} & \textbf{Cell Value} & \textbf{FK / Grain} & \textbf{Candidate} & \textbf{Verification /} & \textbf{Cloud Cost} & \textbf{Primary} \\
+\textbf{(Public Literature)} & \textbf{Semantic Layer} & \textbf{Index} & \textbf{Linking} & \textbf{Budget $K$} & \textbf{Selection} & \textbf{Dry-Run Gate} & \textbf{Benchmark} \\
+\midrule
+C3-SQL~\cite{dong2023c3sql} & $\times$ & $\times$ & Lexical & $K=10\text{--}20$ & Naive Exec.\ Vote & $\times$ & Spider / BIRD \\
+DIN-SQL~\cite{pourreza2023dinsql} & $\times$ & $\times$ & LLM Linker & $K=1$ (4-Mod) & Generic Self-Corr. & $\times$ & Spider / BIRD \\
+DAIL-SQL~\cite{gao2024dailsql} & $\times$ & $\times$ & Full DDL & $K=1\text{--}5$ & Masked $k$-Shot + Vote & $\times$ & Spider / BIRD \\
+MAC-SQL~\cite{wang2025macsql} & $\times$ & $\times$ & LLM Selector & $K=1 + \text{Ref.}$ & Syntax/Empty Refiner & $\times$ & BIRD \\
+MCS-SQL~\cite{lee2025mcssql} & $\times$ & Prompted & Multi-Prompt & $K=20$ & LLM Multiple-Choice & $\times$ & BIRD \\
+CHESS~\cite{talaei2024chess} & Catalog Summary & LSH / MinHash & 3-Step LLM & Multi-Unit & LLM Unit-Test Judge & $\times$ & BIRD \\
+CHASE-SQL~\cite{pourreza2025chasesql} & $\times$ & LSH + Query & Multi-Path & $K=21$ & Pairwise Judge SFT & $\times$ & BIRD \\
+SQL-of-Thought~\cite{chaturvedi2025sqloft} & $\times$ & $\times$ & Subproblem Plan & Multi-Agent & Guided Error Taxon. & $\times$ & Spider / BIRD \\
+AskData~\cite{shkapenyuk2025metadata} & Dual Prof. + Shape & MinHashLSH & 5-Var.\ Explore & $K=3\text{--}5$ & AST Check + Vote & $\times$ & BIRD \\
+GrainSQL~\cite{chaudhry2025grainsql} & Grain Roles & Cell Grounding & 4-Tier Grain & Multi-Path & Grain Verification & $\times$ & BIRD \\
+\midrule
+\textbf{Argus-SQL (Ours)} & \textbf{Catalog + Bounds} & \textbf{3-Gram Hier.} & \textbf{Hybrid Grain + FK} & \textbf{Adaptive $1 / 3$} & \textbf{13-Inv.\ + Alg.\ Repair} & \textbf{\texttt{I13} Dry-Run} & \textbf{BIRD + BigQuery} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
 
-\section{The Argus-SQL Architecture}
+\subsection{Commercial Cloud Data Platforms (Public Specifications)}
+In parallel with academic benchmarks, the three major cloud analytics platforms have converged on managed conversational NL2SQL products backed by declarative semantic governance (Table~\ref{tab:cloud_platforms}):
+\begin{itemize}
+  \item \textbf{Snowflake Cortex Analyst~\cite{snowflake2025cortex}:} Grounds SQL synthesis in schema-level \emph{Semantic Views} (YAML specifications declaring logical tables, dimensions, time dimensions, measures, synonyms, and explicit join relationships) augmented by a curated \emph{Verified Query Repository} and role-based access control (RBAC).
+  \item \textbf{Databricks AI/BI Genie~\cite{databricks2025genie}:} Combines \emph{Unity Catalog Metric Views} (\texttt{CREATE VIEW ... WITH METRICS LANGUAGE YAML}, queried via dynamic \texttt{MEASURE()} semantics) with tightly scoped Genie spaces (documented best practice recommending narrow, curated table sets) and catalog lineage/column masks.
+  \item \textbf{Google Cloud Agentic Data Cloud~\cite{googlecloudnext2026agentic,gcp2025caapi}:} Unifies BigQuery, \emph{Knowledge Catalog} context graphs, the Looker semantic layer, the managed \emph{Conversational Analytics API} (\texttt{geminidataanalytics.\allowbreak googleapis.com}), the open-source \emph{MCP Toolbox for Databases} (exposing \texttt{bigquery-\allowbreak conversational-\allowbreak analytics} with \texttt{allowedDatasets} allow-lists), and \emph{Vertex AI Context Caching} to amortize repeated schema prompt tokens.
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Side-by-side architectural synthesis of commercial cloud NL2SQL platforms from public documentation (\epArch{}). Live cloud evaluation in \S\ref{sec:cloud} is scoped empirically to Google Cloud BigQuery as an open reference testbed; this table is an architectural comparison, not an empirical cross-vendor superiority claim.}
+\label{tab:cloud_platforms}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Platform (Public Spec.)} & \textbf{Semantic Layer Object} & \textbf{Join / Scope Mechanism} & \textbf{Example Grounding} & \textbf{Governance / Cost Plane} & \textbf{Open Middleware Gap} \\
+\midrule
+Snowflake Cortex Analyst~\cite{snowflake2025cortex} & Semantic Views (\texttt{.sv.yaml}) & Explicit logical relationships & Verified Query Repository & Snowflake RBAC / Warehouse sizing & No open algebraic multi-engine verifier \\
+Databricks AI/BI Genie~\cite{databricks2025genie} & Unity Catalog Metric Views & Scoped Genie spaces ($\le 5$ tables) & Curated SQL instructions & Unity Catalog lineage \& masks & Manual curation per domain space \\
+Google Cloud Agentic Data Cloud~\cite{googlecloudnext2026agentic,gcp2025caapi} & Knowledge Catalog + Looker & Context graphs + \texttt{allowedDatasets} & CA API context + MCP Toolbox & IAM/RLS + \texttt{maximumBytesBilled} & Deterministic invariant repair \& consensus \\
+\midrule
+\textbf{Argus-SQL / Argus-MCP} & \textbf{Catalog Bounds + 3-Gram} & \textbf{Hybrid Grain + Steiner FK} & \textbf{LOQO/LODO Zero-Leak Pool} & \textbf{C-Auth / AST + \texttt{I13} Dry-Run} & \textbf{Composable MCP Verification Layer} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\paragraph{Epistemic Boundary.}
+Table~\ref{tab:cloud_platforms} represents an \epArch{} grounded strictly in public vendor specifications. We make no untested empirical superiority claims over Snowflake Cortex Analyst or Databricks AI/BI Genie; instead, \S\ref{sec:phase2} emulates their core context abstractions under zero-leakage controls on a shared backbone (RQ3), while \S\ref{sec:cloud} executes live cloud complementarity tests on Google Cloud BigQuery as our open reference testbed (RQ4--RQ5).
+
+\subsection{The Structural Gap}
+Comparing Tables~\ref{tab:literature_landscape} and~\ref{tab:cloud_platforms} reveals why neither world suffices in isolation. Cloud platforms own the \emph{macro semantic and governance plane} (organizational metric definitions, verified business queries, enterprise permissions) that academic lab prompts lack; academic systems own \emph{micro deterministic operators} (sub-millisecond value grounding, foreign-key/grain graph closure, silent-bug invariant auditing, zero-token algebraic repair, and consensus arbitration) that commercial conversational endpoints rarely expose as verifiable, formal guarantees. Bridging both requires understanding exactly how naive agentic designs fail in practice.
+
+% ============================================================================
+\section{Four-Generation Evolution of Argus-SQL: Lessons Learned from Failure}
+\label{sec:evolution}
+\noindent\textbf{Epistemic Status:} \epHist{} (Phase~I exploratory $N=77$ study, strictly separated from Phase~II), \epStat{} (Gen~3 $N=498$ failure triage), and \epArch{} (Gen~4 architectural pivot).
+
+Rather than presenting a polished architecture \emph{ex nihilo}, we trace four empirical generations of \textbf{Argus-SQL} (Table~\ref{tab:gen_evolution}), where each architectural transition was forced by a quantitative failure autopsy.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Longitudinal four-generation evolution of \textbf{Argus-SQL}. Phase~I ($N=77$ exploratory study) is strictly separated from Phase~II ($N=498$ controlled Clean \texttt{BIRD Mini-Dev} benchmark).}
+\label{tab:gen_evolution}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Gen.} & \textbf{Core Architecture} & \textbf{Benchmark Scope} & \textbf{Verified Strict EX} & \textbf{Latency} & \textbf{Autopsy Finding Driving Next Gen.} \\
+\midrule
+\textbf{Gen 1} & 5-Layer Agentic (HyDE+RRF, JSON Planner, 10-Class Retry) & Phase~I ($N=77$) & $45.45\%$ ($35/77$) & $171.3$\,s avg & 6 failure modes; kill upfront planner \& reactive retry loop \\
+\textbf{Gen 2} & AskData Synthesis (MinHash, LSH, Shuffling, AST Guard) & Phase~I ($N=77$) & $66.23\%$ ($51/77$) & $155.5$\,s avg & $+20.78$ pp EX lift, but $155.5$\,s latency \& voting tyranny \\
+\textbf{Gen 3} & Controlled Lab + M4 (3-Gram, Grain/Steiner, 13-Inv., Repair) & Phase~II ($N=498$) & $73.1\%$ ($364/498$) & $30.5$\,s p50 & $5.1\times$ faster; exposes $90.3\%$ ($121/134$) semantic ceiling \\
+\textbf{Gen 4} & Composable \texttt{Argus-MCP} Middleware + BigQuery \texttt{I13} Gate & Phase~C (Live GCP) & \pendshort{} & \pendshort{} & Pairs cloud business semantics with deterministic verification \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Gen 1 Failure Autopsy (\texorpdfstring{$N=77$}{N=77}, Phase~I Exploratory)}
+\label{sec:gen1}
+Our initial five-layer agentic prototype coupled Google Cloud BigQuery/SQLite execution with (1) a query router/rewriter, (2) dense HyDE embeddings fused with BM25 via Reciprocal Rank Fusion ($k=60$), (3) an upfront JSON Subproblem Decomposer inspired by planning-first multi-agent pipelines~\cite{chaturvedi2025sqloft}, (4) a single-pass dialect generator, and (5) a reactive 10-class compiler-error taxonomist allowed up to three LLM repair retries behind a deterministic AST mutation firewall and a $10$\,GB dry-run guard.
+
+When evaluated on a $77$-query stratified exploratory benchmark spanning all $11$ \texttt{BIRD-dev} databases ($7$ queries per database: $33$ \textsc{Simple}, $33$ \textsc{Moderate}, $11$ \textsc{Challenging}), Gen~1 experienced a severe performance cliff (Table~\ref{tab:phase1_evolution}): only \textbf{$45.45\%$ Strict EX ($35/77$)}, $12.99\%$ compilation/VSR failures ($10/77$; $87.01\%$ Valid SQL Rate), $41.56\%$ mismatched result sets ($32/77$), and an unsustainable \textbf{$171.3$\,s average latency}. Forensic trace inspection isolated six systemic failure mechanisms:
+\begin{enumerate}
+  \item \emph{Table-Level Semantic Dilution:} Compressing wide tables into single dense embeddings washed out individual column signals and literal values (e.g., matching \texttt{account} while dropping bridge table \texttt{disp} containing \texttt{type = 'OWNER'}).
+  \item \emph{Upfront Planning Hallucination Trap:} Committing to a rigid JSON join/filter plan prior to execution locked the downstream generator into invalid join paths from which it could not recover.
+  \item \emph{Reactive Correction Degeneration Loop:} Feeding compiler tracebacks back to the generator patched syntax symptoms while introducing silent logic bugs, completely ignored $0$-row queries, and consumed $30\text{--}45$\,s per retry.
+  \item \emph{Positional Attention Bias:} In schemas exceeding $40$ columns, single-pass generation disproportionately attended to prefix columns.
+  \item \emph{The Enterprise Evidence Gap:} Real warehouses lack per-query benchmark hint strings, causing hallucinated business KPIs.
+  \item \emph{Evaluation Serialization Artifacts:} Naive dictionary insertion-order and \texttt{int}/\texttt{float} JSON string hashing initially generated false-negative EX hashes until replaced by order-insensitive normalized multiset hashing.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Phase~I exploratory longitudinal study ($N=77$ stratified \texttt{BIRD-dev} queries across 11 databases; \epHist{}). Entity-Relaxed accuracy is reported strictly as a diagnostic decomposition separating projection-alias formatting divergence from logic failure---never as primary EX.}
+\label{tab:phase1_evolution}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Phase~I System} & \textbf{VSR} & \textbf{Strict EX} & \textbf{Diag.\ Relaxed} & \textbf{Avg Lat.} \\
+\midrule
+Gen 1 Proposal Baseline & $87.01\%$ & $45.45\%$ ($35/77$) & $61.04\%$ ($47/77$) & $171.3$\,s \\
+Standalone AskData~\cite{shkapenyuk2025metadata} & $\mathbf{97.40\%}$ & $62.34\%$ ($48/77$) & $85.71\%$ ($66/77$) & $\mathbf{112.4}$\,s \\
+\textbf{Gen 2 Argus-SQL v2} & $90.91\%$ & $\mathbf{66.23\%}$ ($51/77$) & $\mathbf{87.01\%}$ ($67/77$) & $155.5$\,s \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Gen 2 AskData Synthesis (\texorpdfstring{$N=77$}{N=77}, Phase~I Exploratory)}
+\label{sec:gen2}
+Motivated by the Gen~1 autopsy, we constructed a clean-room implementation of the automated profiling principles of Shkapenyuk et al.~\cite{shkapenyuk2025metadata} (\texttt{AskData}, \texttt{arXiv:2505.19988}): Value Shape Profiling, $K=128$ MinHash pairwise column resemblance for undocumented join discovery, MinHashLSH character 3-shingle literal indexing, 5-variant task-aligned schema exploration, Leave-One-Database-Out (LODO) masked few-shot retrieval ($k=8$), schema column shuffling across $3$ branches, proactive AST construction checks, and multiset consensus voting. On the same $N=77$ exploratory suite, Standalone AskData reached \textbf{$62.34\%$ Strict EX ($48/77$)}, \textbf{$97.40\%$ VSR ($75/77$)}, and \textbf{$112.4$\,s} average latency ($85.71\%$ diagnostic Entity-Relaxed).
+
+Synthesizing Gen~1's enterprise governance backbone (deterministic AST mutation firewall, RLS identity delegation, BigQuery $10$\,GB dry-run guard, hexagonal ports) with AskData's content-aware indexing---while permanently \emph{decommissioning} the upfront JSON decomposer and reactive 10-class retry loop---produced \textbf{Gen~2 Argus-SQL v2}. Gen~2 raised Strict EX to \textbf{$66.23\%$ ($51/77$)}, a $+20.78$ percentage-point lift over Gen~1 ($75.8\%$ Simple [$25/33$], $69.7\%$ Moderate [$23/33$], $27.3\%$ Challenging [$3/11$]; $90.91\%$ VSR), while diagnostic Entity-Relaxed breakdown reached $87.01\%$ ($67/77$; $90.9\%$ Simple, $87.9\%$ Moderate, $72.7\%$ Challenging), revealing that projection-alias formatting accounted for $+20.78$ points of strict divergence. Nevertheless, Gen~2 remained unsuited for interactive Systems of Action: 5-variant exploratory LLM linking kept average latency at \textbf{$155.5$\,s}, and unweighted multiset majority voting succumbed whenever $2/3$ candidates shared a correlated dialect bug.
+
+\subsection{Gen 3 Controlled Lab, M4 Synthesis, \& the 90.3\% Semantic Ceiling (\texorpdfstring{$N=498$}{N=498})}
+\label{sec:gen3}
+To achieve rigorous operator attribution and sub-minute responsiveness, Gen~3 stripped away 5-variant LLM exploration and LODO prompt confounds, establishing a backbone-matched controlled operator ladder (\texttt{B0}--\texttt{B4}) on the full public Clean \texttt{BIRD Mini-Dev} benchmark ($N=498$, \texttt{gemini-3.7-flash}, \S\ref{sec:phase2}). Replacing multi-round exploratory linking with a deterministic character 3-gram value index, FK-discounted Steiner/grain schema closure, complexity-gated $K \in \{1,3\}$ batch synthesis, 13-invariant semantic verification, and zero-token algebraic repair lifted Clean EX to \textbf{$73.1\%$ ($364/498$)} while slashing median latency $5.1\times$ to \textbf{$30.5$\,s}.
+
+Most importantly, full-split failure triage (\S\ref{sec:rq2_live}) uncovered an unexpected scientific boundary: out of $134$ remaining Clean errors, only $13$ ($9.7\%$) triggered any structural or dialect invariant (including the single empty-result value-drift error on QID~529), while \textbf{$121 / 134$ ($90.3\%$)} were \texttt{UNFLAGGED\_\allowbreak LOGIC\_\allowbreak OR\_\allowbreak AGGREGATION\_\allowbreak DRIFT}---syntax-valid, invariant-clean queries returning plausible non-empty rows that disagreed with implicit business-logic conventions. Concurrently, an internal code audit exposed two experimental confounds in the Gen~3 harness---(i) \texttt{thinkingBudget} asymmetry (\texttt{0} on \texttt{B0}/\texttt{B0+} vs.\ $\ge 2048$ on \texttt{B1}--\texttt{Argus}) and (ii) in-memory SHA-256 prompt-cache latency compression on repeated prompts---leading directly to our Step~0 telemetry fixes and pending Phase~A closure arms (\S\ref{sec:phase2}).
+
+\subsection{Gen 4 Architectural Decision: Composable MCP Verification Middleware}
+\label{sec:gen4}
+The $90.3\%$ unflagged semantic ceiling yields a clear architectural conclusion (\epArch{}): purely algorithmic schema linkers and dialect verifiers cannot invent private organizational KPI definitions that never appear in raw DDL. Conversely, cloud platforms already host those business semantics in governed catalogs, metric views, and conversational APIs~\cite{snowflake2025cortex,databricks2025genie,gcp2025caapi}, yet lack provable deterministic verification and scan-cost repair middleware. Gen~4 therefore repositions \textbf{Argus-SQL} not as a rival standalone warehouse agent, but as a \textbf{composable, model-agnostic Model Context Protocol (MCP) grounding, invariant-repair, and dry-run cost-governance layer (\texttt{Argus-MCP})} layered cleanly over an Agentic Data Cloud (\S\ref{sec:cloud}).
+
+% ============================================================================
+\section{Formal Architecture \& Provable Guarantees of Argus-SQL}
 \label{sec:architecture}
+\noindent\textbf{Epistemic Status:} \epFormal{} (hexagonal domain specification, Theorems~1--2, and $48$-task deterministic mechanism verification oracle).
 
-\textbf{Argus-SQL} addresses F1--F5 by pairing lightweight deterministic pre- and post-processing with targeted, complexity-gated LLM synthesis.
+\subsection{Hexagonal Domain Ports (M4 Synthesized Architecture)}
+\label{sec:m4_arch}
+We formalize an NL2SQL translation over schema graph $\mathcal{S} = (\mathcal{T}, \mathcal{E}_{\text{FK}})$, database instance $\mathcal{D}$, optional catalog/external context $e$, and utterance $u$ as a four-stage hexagonal pipeline:
+\begin{equation}
+  \hat{q} = \mathcal{V}_{\text{arb}}\!\Big( \mathcal{G}_{\text{syn}}\!\big( \mathcal{L}_{\text{link}}(\mathcal{S}, \mathcal{D}, \mathcal{C}_{\text{int}}(u, e)) \big), \, \mathcal{D} \Big),
+  \label{eq:pipeline}
+\end{equation}
+implemented in our M4 synthesized clean-room architecture through five decoupled pure-domain ports separated from outer LLM and database I/O adapters:
 
-\subsection{Stage 1: Voice \& Intent Canonicalization (\texorpdfstring{$\mathcal{C}_{\text{int}}$}{C\_int})}
-Given raw text or ASR transcript $u$ and evidence $e$, $\mathcal{C}_{\text{int}}$ executes a single-pass token-level Finite State Machine paired with an Aho--Corasick multi-pattern matcher to strip filler interjections and conversational wake-phrases, collapse consecutive word stutters ($w_i w_i \to w_i$), normalize spoken cardinals adjacent to ranking/comparison operators (\emph{``top five''} $\to$ \texttt{top 5}), restore multi-sentence capitalization, terminal punctuation, and canonical Proper-Noun/identifier casing (\emph{e.g.}, \texttt{TR004\_8\_9}, \texttt{Marvel Comics}, \texttt{DC}) attested in $e$, extract candidate entity and alphanumeric code spans $E(u)$, estimate expected projection arity $\hat{a}$ across multi-sentence follow-up directives (\texttt{? Show\dots}, \texttt{? Indicate\dots}) and imperative window rankings (\texttt{Rank $X$ by $Y$} $\to 3$) alongside strict single-column formula locks (\texttt{calculation =}), and assign a complexity tier $\tau(u,e) \in \{\textsc{Simple}, \textsc{Moderate}, \textsc{Challenging}\}$, optionally delegating structured JSON extraction to a lightweight \texttt{flash-lite} pass with automatic deterministic FSM fallback.
+\paragraph{1.\ Intent Canonicalizer ($\mathcal{C}_{\text{int}}$).}
+A single-pass token Finite State Machine paired with an Aho--Corasick multi-pattern matcher normalizes surface punctuation, identifiers attested in $e$, and optional spoken ASR disfluencies (Appendix~\ref{app:voice}), extracts candidate entity and code spans $E(u)$, estimates target projection arity $\hat{a}$ (detecting single-column \texttt{calculation =} formula locks and multi-sentence directives), and assigns a complexity tier $\tau(u,e) \in \{\textsc{Simple}, \textsc{Moderate}, \textsc{Challenging}\}$.
 
-\subsection{Stage 2: 3-Gram Value Index \& FK-Discounted Steiner Linking (\texorpdfstring{$\mathcal{L}_{\text{link}}$}{L\_link})}
-\label{sec:linking}
-
-\paragraph{Offline Hierarchy-Aware Character 3-Gram Index.}
-Drawing on cell-value and n-gram grounding foundations in IRNet~\cite{guo2019irnet}, BRIDGE~\cite{lin2020bridge}, and RESDSQL~\cite{li2023resdsql}, we index distinct non-null \texttt{TEXT} literals and per-column distinct cardinalities once per database without issuing per-query \texttt{LIKE} scans across large tables (bounded by $M_{\max}=500$ distinct cells per column via a read-only URI connection). Each normalized cell value $v$ is mapped to boundary-padded character trigrams $G_3(v) = \{v'[i:i+3]\}$ in an inverted posting list. For each query span $s \in E(u)$, candidate cells sharing at least one trigram are scored by blending Jaccard overlap with Gestalt sequence similarity:
+\paragraph{2.\ Enterprise Catalog Manager (\texttt{EnterpriseCatalogManager}).}
+Unifies offline statistical \texttt{MIN..MAX} temporal and numeric domain profiling, merged CSV codebook descriptions, Vertex AI Context Cache manifest generation, and an offline hierarchy-aware character 3-gram inverted cell index (bounded to $M_{\max}=500$ distinct non-null \texttt{TEXT} values per column over a read-only connection, stripping distractor \texttt{*\_legacy} tables). For each query span $s \in E(u)$ and normalized cell $v$ sharing at least one boundary-padded trigram in $G_3(v)$, similarity blends Jaccard overlap $J_3$ with Gestalt sequence similarity $\rho_{\text{seq}}$:
 \begin{equation}
   \text{Sim}(s, v) =
   \begin{cases}
     1.0, & \tilde{s} = \tilde{v}, \\
     \max\big(0.86, \rho_{\text{seq}}(\tilde{s}, \tilde{v})\big), & \text{pref}(\tilde{s}, \tilde{v}), \\
-    0.45 J_3(\tilde{s}, \tilde{v}) + 0.55 \rho_{\text{seq}}(\tilde{s}, \tilde{v}), & \text{else,}
+    0.45\, J_3(\tilde{s}, \tilde{v}) + 0.55\, \rho_{\text{seq}}(\tilde{s}, \tilde{v}), & \text{else.}
   \end{cases}
+  \label{eq:trigram_sim}
 \end{equation}
-where $J_3(\tilde{s}, \tilde{v}) = |G_3(\tilde{s}) \cap G_3(\tilde{v})| / |G_3(\tilde{s}) \cup G_3(\tilde{v})|$. To prevent false-positive prefix pollution and geographic shadowing, $\mathcal{L}_{\text{link}}$ blocks non-exact prefix matches on schema identifier tokens and parenthetical column qualifiers (\emph{e.g.}, \texttt{(K-12)}), drops unmentioned \texttt{Mail*} mirror duplicates, and suppresses high-cardinality column shadows ($\ge 250$ distinct cells, such as \texttt{City}) whenever the identical literal matches a canonical low-cardinality hierarchy dimension ($\le 120$ distinct cells, such as 58-value \texttt{County}) and the high-cardinality column noun is absent from the query. Surviving matches are injected into DDL column comments (\texttt{{-}{-} matched\_\allowbreak values: ['California']}) while retaining distinct domain \texttt{examples:} on undocumented columns~\cite{gao2024dailsql,talaei2024chess}.
+To suppress geographic and mirror shadowing, non-exact prefix hits on identifier qualifiers are blocked, and high-cardinality columns ($\ge 250$ distinct values, e.g., \texttt{City}) are suppressed whenever the exact literal matches a low-cardinality hierarchy column ($\le 120$ distinct values, e.g., \texttt{County}) whose noun is absent from $u$.
 
-\paragraph{FK-Discounted Seed Selection \& Junction Closure.}
-For each table $T \in \mathcal{T}$ and column $c \in T$, we compute a composite relevance score:
+\paragraph{3.\ Hybrid Grain-Aware Schema Linker (\texttt{HybridGrainLinker}).}
+Synthesizes \texttt{BRIDGE} anchor-literal grounding~\cite{lin2020bridge}, \texttt{GrainSQL}'s four-tier functional column role taxonomy (\texttt{GRAIN\_KEY}, \texttt{GRAIN\_BRIDGE}, \texttt{DIMENSION}, \texttt{MEASURE})~\cite{chaudhry2025grainsql}, and Steiner-tree foreign-key closure~\cite{bhalotia2002banks,hristidis2002discover,wang2020ratsql}. Each column $(T,c)$ is scored via
 \begin{equation}
   S(T, c) = S_{\text{lex}}(u, T, c) + 1.35\, S_{\text{ev}}(e, c) + 1.65\, S_{\text{val}}(T, c),
+  \label{eq:linking_score}
 \end{equation}
-where $S_{\text{lex}}$ applies morphological, localization, and compound sub-word tokenization (\emph{e.g.}, splitting \texttt{gasstations} into \texttt{gas} + \texttt{station} and bridging \texttt{translation} to \texttt{foreign}/\texttt{language}) over column names and merged CSV value codebooks. Crucially, to prevent star-schema seed explosion (F3), if $c$ is a primary key or surrogate foreign key (\texttt{*\_id}) on a table $T$ whose own name has zero lexical overlap with $u$ and $e$, we apply a $0.25\times$ seed discount to $S_{\text{lex}}$. Furthermore, when an isolated orphan table ($d_{\text{FK}}(T) = 0$, such as a legacy backup table) matches only a subset of columns already covered by an FK-connected seed table, the orphan distractor is pruned. Finally, inspired by relation-aware schema encoding~\cite{wang2020ratsql} and classical Steiner-tree relational keyword search in BANKS~\cite{bhalotia2002banks} and DISCOVER~\cite{hristidis2002discover}, we augment declared foreign keys with exact single-column entity-PK matches on schemas that omit DDL constraints, compute all-pairs shortest paths over the undirected foreign-key graph $G_{\text{FK}} = (\mathcal{T}, \mathcal{E}_{\text{FK}})$ via Breadth-First Search, and include many-to-many association tables referencing $\ge 2$ selected tables plus compact ($\le 16$-column) lookup parents, retaining $100\%$ of columns on narrow and medium tables ($\le 50$ columns—achieving $99.8\%$ offline / $100.0\%$ value-grounded table recall and $100.0\%$ selected-table column recall across all $500$ \texttt{BIRD Mini-Dev} queries) and rendering composite keys as table-level \texttt{PRIMARY KEY ($c_1, c_2$)} constraints alongside batched read-only \texttt{MIN..MAX} temporal and numeric domain bounds (\emph{e.g.}, \texttt{range: '2012-08-23'..'2012-08-26'}, \texttt{range: 0.0018..1.0}).
+with compound sub-word tokenization, a $0.10\times$ seed discount on surrogate foreign keys (\texttt{*\_id}) belonging to lexically unmentioned tables in M4 \texttt{HybridGrainLinker} (tightened from $0.25\times$ in legacy \texttt{fk\_schema\_linker.py} to curb star-schema explosion), orphan-table pruning ($d_{\text{FK}}(T)=0$ subsets), all-pairs BFS shortest-path FK closure including many-to-many association bridges, and $100\%$ column retention on tables with $\le 50$ columns alongside \texttt{MIN..MAX} domain \texttt{range:} comments.
 
-\subsection{Stage 3: Complexity-Gated Batch Synthesis (\texorpdfstring{$\mathcal{G}_{\text{syn}}$}{G\_syn})}
-Uniformly sampling $K=20$ completions per question wastes latency and tokens on straightforward single-table lookups. \textbf{Argus-SQL} routes queries dynamically:
-\begin{itemize}
-  \item \textbf{Voice Fast-Path ($K=1$)}: When $\tau(u,e) = \textsc{Simple}$ and $e = \emptyset$, a single deterministic \texttt{formula\_defensive} prompt is dispatched, preserving sub-second voice responsiveness.
-  \item \textbf{Diverse Multi-Strategy Batch ($K=3$)}: For \textsc{Moderate} and \textsc{Challenging} queries, three structurally distinct prompts—\texttt{decomposed\_cot} (stepwise join parsimony, entity-key grouping, per-entity count-subquery, and range planning), \texttt{formula\_defensive} (explicit SQLite cast, \texttt{INNER JOIN + CASE WHEN} ratios, \texttt{DATE(col)} timestamp guards, window ranks, and \texttt{NULL}-sort rules), and \texttt{skeleton\_minimal} (projection-minimal direct relational anchor)—are dispatched \emph{concurrently} in a single deduplicated batch request.
-\end{itemize}
+\paragraph{4.\ Complexity-Gated Synthesis ($\mathcal{G}_{\text{syn}}$) \& Multi-Tier Refinement (\texttt{MultiTierRefinementEngine}).}
+Simple, evidence-free lookups route to a $K=1$ fast path (\texttt{formula\_defensive}), whereas \textsc{Moderate}/\textsc{Challenging} tasks dispatch $K=3$ structurally orthogonal strategies (\texttt{decomposed\_cot}, \texttt{formula\_defensive}, \texttt{skeleton\_minimal}) concurrently in one batch request. Candidate outcomes pass through a 4-tier refinement hierarchy: \textbf{Tier~1} applies deterministic zero-token algebraic AST repairs ($<1$\,ms, $0$ LLM tokens)---rewriting uncast divisions across \texttt{SELECT}/\texttt{ORDER BY} to \texttt{CAST(lhs AS REAL) / NULLIF(rhs, 0)} (SQLite) or \texttt{SAFE\_DIVIDE(lhs, rhs)} (BigQuery) while preserving quoted slashes (\texttt{'Free/Reduced'}), injecting outer-scope \texttt{IS NOT NULL} / \texttt{NULLS LAST} guards on ascending \texttt{LIMIT} extrema, wrapping sub-day timestamp columns in \texttt{DATE(col)} on bare \texttt{'YYYY-MM-DD'} predicates, and rewriting display-name \texttt{GROUP BY} clauses onto unique entity join keys; \textbf{Tier~2} applies profile-guided grounded literal substitution strictly on empty or all-\texttt{NULL} outcomes; \textbf{Tier~3} deduplicates 1-to-many entity listing fanouts via \texttt{SELECT DISTINCT}; and \textbf{Tier~4} escalates at most once to a diagnostic LLM repair pass if and only if zero error-free candidates remain.
 
-\subsection{Stage 4: Semantic Invariant Verification, Algebraic Repair \& Consensus (\texorpdfstring{$\mathcal{V}_{\text{arb}}$}{V\_arb})}
-\label{sec:verification}
+\paragraph{5.\ Thirteen Local Semantic Invariants, Cloud Scan-Cost Gate, \& \texttt{HierarchicalHybridArbiter}.}
+Every candidate $q_i$ and execution outcome $o_i$ is audited by \texttt{semantic\_verifier.py} against thirteen deterministic local dialect and relational invariants:
+(I1)~\texttt{EXECUTION\_\allowbreak ERROR},
+(I2)~\texttt{EMPTY\_\allowbreak RESULT\_\allowbreak ANOMALY},
+(I3)~\texttt{ALL\_\allowbreak NULL\_\allowbreak RESULT\_\allowbreak ANOMALY},
+(I4)~\texttt{INTEGER\_\allowbreak DIVISION\_\allowbreak TRUNCATION},
+(I5)~\texttt{UNFILTERED\_\allowbreak NULL\_\allowbreak ASC\_\allowbreak LIMIT},
+(I6)~\texttt{PROJECTION\_\allowbreak ARITY\_\allowbreak DRIFT},
+(I7)~\texttt{JOIN\_\allowbreak FANOUT\_\allowbreak DUPLICATES},
+(I8)~\texttt{LEFT\_\allowbreak JOIN\_\allowbreak FILTERED\_\allowbreak RATIO},
+(I9)~\texttt{BOOLEAN\_\allowbreak AVG\_\allowbreak FOR\_\allowbreak COUNT},
+(I10)~\texttt{NON\_\allowbreak KEY\_\allowbreak ENTITY\_\allowbreak GROUPING},
+(I11)~\texttt{TIMESTAMP\_\allowbreak BARE\_\allowbreak DATE\_\allowbreak COMPARISON},
+(I12)~\texttt{MISSING\_\allowbreak WINDOW\_\allowbreak RANK}, and
+(I13a)~\texttt{ABBREVIATED\_\allowbreak SURROGATE\_\allowbreak NAME} (flagging short display-code columns substituted for canonical entity names across joins).
+On cloud warehouses (\texttt{cloud\_gcp}/\texttt{mcp}), these local SQLite/relational checks are paired with the dedicated pre-execution BigQuery scan-cost invariant \texttt{I13\_\allowbreak UNPARTITIONED\_\allowbreak FULL\_\allowbreak SCAN} (triggering whenever a query references a partitioned table without a sound partition-pruning predicate above the configured byte threshold or exceeds hard ceiling $B_{\max}$).
+The \texttt{HierarchicalHybridArbiter} collapses origin-repaired lineage duplicates, applies multiplicative grain-compatibility auditing (penalizing ungrouped additive \texttt{SUM}/\texttt{AVG} over multi-table joins and Cartesian cross-joins), selects the winning result cluster via lexicographic invariant-weighted consensus with zero-issue fast-path gating, and exposes the verification and repair layer as a standard JSON-RPC~2.0 MCP server (\texttt{ArgusMCPGuardrailMiddleware}) exporting four tools: \texttt{argus\_verify\_sql}, \texttt{argus\_repair\_sql}, \texttt{argus\_dry\_run\_cost\_check}, and \texttt{argus\_ground\_literals}.
 
-\paragraph{Hardened Read-Only SQLite Sandbox.}
-Every unique SQL candidate is executed once inside a security-hardened SQLite sandbox opened via RFC~8089 \texttt{file:///\allowbreak <db>?\allowbreak mode=ro}, locked by a C-level \texttt{sqlite3\_\allowbreak set\_\allowbreak authorizer} allow-listing exclusively \texttt{SQLITE\_\allowbreak SELECT}, \texttt{SQLITE\_\allowbreak READ}, and safe scalar/aggregate functions (hard-denying \texttt{PRAGMA}, \texttt{ATTACH}, \texttt{DROP}, \texttt{DELETE}, \texttt{load\_\allowbreak extension}, and blob memory bombs \texttt{zeroblob}/\allowbreak\texttt{randomblob}), and bounded by a virtual-machine opcode budget via \texttt{set\_\allowbreak progress\_\allowbreak handler} so runaway cross-joins abort cleanly.
+\subsection{Formal Theoretical Guarantees \epFormal{}}
+\label{sec:theorems}
 
-\paragraph{Twelve Dialect \& Relational Semantic Invariants.}
-For each candidate $q_i$ and execution outcome $o_i$, our verifier checks: (I1) \texttt{EXECUTION\_\allowbreak ERROR}, (I2) \texttt{EMPTY\_\allowbreak RESULT\_\allowbreak ANOMALY} ($|o_i|=0$, surfacing top grounded literals and visible DDL \texttt{range:} bounds), (I3) \texttt{ALL\_\allowbreak NULL\_\allowbreak RESULT\_\allowbreak ANOMALY} ($o_i = [(\texttt{NULL},\dots)]$), (I4) \texttt{INTEGER\_\allowbreak DIVISION\_\allowbreak TRUNCATION} (division \texttt{/} under ratio intent without \texttt{CAST(\dots\ AS REAL)}, \texttt{AVG}/\texttt{TOTAL}, or float-literal promotion), (I5) \texttt{UNFILTERED\_\allowbreak NULL\_\allowbreak ASC\_\allowbreak LIMIT} (\texttt{ORDER BY col [ASC] LIMIT k} without \texttt{col IS NOT NULL}), (I6) \texttt{PROJECTION\_\allowbreak ARITY\_\allowbreak DRIFT} ($|\text{cols}(o_i) - \hat{a}| \ge 2$, or $\text{cols}(o_i) \ne 1$ on strict scalar \texttt{calculation =} formulas), (I7) \texttt{JOIN\_\allowbreak FANOUT\_\allowbreak DUPLICATES} (multi-table \texttt{JOIN} entity listings returning $\ge 50\%$ duplicate rows without \texttt{DISTINCT}), (I8) \texttt{LEFT\_\allowbreak JOIN\_\allowbreak FILTERED\_\allowbreak RATIO} (filtering a 1-to-many non-PK child table inside \texttt{LEFT JOIN \dots\ ON \dots\ AND pred} while computing un-deduplicated \texttt{COUNT} ratios), (I9) \texttt{NON\_\allowbreak KEY\_\allowbreak ENTITY\_\allowbreak GROUPING} (grouping equi-joined entity tables by display names such as \texttt{GROUP BY T.team\_\allowbreak long\_\allowbreak name} instead of their unique join key), (I10) \texttt{BOOLEAN\_\allowbreak AVG\_\allowbreak FOR\_\allowbreak COUNT} (evaluating SQLite $0/1$ boolean \texttt{AVG(col = 'x')} proportions on average-count-per-entity tasks), (I11) \texttt{TIMESTAMP\_\allowbreak BARE\_\allowbreak DATE\_\allowbreak COMPARISON} (comparing sub-day ISO timestamp columns whose DDL \texttt{range:} contains \texttt{HH:MM} bare against \texttt{'YYYY-MM-DD'} date literals via \texttt{=}, \texttt{>}, \texttt{<=}, \texttt{BETWEEN}, or \texttt{IN}, which misclassifies same-day timestamps under ASCII string order), and (I12) \texttt{MISSING\_\allowbreak WINDOW\_\allowbreak RANK} (omitting \texttt{RANK() OVER (ORDER BY \dots)} on imperative \texttt{Rank $X$ by $Y$} queries).
-
-\paragraph{Zero-Token Algebraic Dialect \& Relational Repair.}
-Before invoking an expensive LLM repair pass, \textbf{Argus-SQL} applies literal-preserving algebraic rewrites to any candidate triggering I1--I5, I7, I9, or I11: rewriting non-SQLite \texttt{ILIKE} operators, promoting uncast column, aggregate, or parenthesized arithmetic divisions \texttt{lhs / rhs} across \texttt{SELECT} and \texttt{ORDER BY} clauses to \texttt{CAST(lhs AS REAL) / NULLIF(rhs, 0)} (while preserving slashes inside quoted literals such as \texttt{'Free/Reduced'}), injecting outer-scope \texttt{col IS NOT NULL} guards prior to ascending \texttt{LIMIT} sorts, deduplicating 1-to-many join fanouts via \texttt{SELECT DISTINCT}, rewriting display-name \texttt{GROUP BY} clauses onto their unique equi-join entity ID key, wrapping sub-day timestamp columns in \texttt{DATE(col)} on bare \texttt{'YYYY-MM-DD'} predicates, and substituting abbreviated or mis-cased grounded cell literals ($\text{Sim} \ge 0.75$) on empty or all-\texttt{NULL} results. Only if zero error-free candidates exist after algebraic repair (including I8, I10, or I12 errors) does \textbf{Argus-SQL} issue a single diagnostic LLM repair call (supplying DDL \texttt{range:} bounds and sibling failed SQL attempts), hardening the repaired query once more through zero-token algebraic rewrites.
-
-\paragraph{Lexicographic Invariant-Weighted Consensus.}
-Let $\mathcal{C}_r = \{i : \text{sig}(o_i) = r\}$ denote the equivalence cluster of candidates sharing normalized set/ordered result SHA-256 digest $r$. Each candidate receives weight $w_i = \gamma_{\text{err}}^{n_{\text{err}}(i)} \gamma_{\text{warn}}^{n_{\text{warn}}(i)}$ ($\gamma_{\text{err}}=0.18, \gamma_{\text{warn}}=0.48$, or $0$ if execution failed), and clusters are ranked lexicographically by $(\mathbb{I}[\exists i \in \mathcal{C}_r : n_{\text{err}}(i)=0], \, \text{Score}(\mathcal{C}_r))$, where:
+\begin{definition}[Lineage-Deduplicated Equivalence Clusters \& Lexicographic Consensus Key]
+Let $\mathcal{Q} = \{q_1, \dots, q_K\}$ ($K \ge 1$) be an ensemble of candidate SQL queries with sandbox execution outcomes $\{o_1, \dots, o_K\}$, where each candidate $i$ incurs $n_{\mathrm{err}}(i) \in \mathbb{Z}_{\ge 0}$ \texttt{ERROR}-level invariant violations and $n_{\mathrm{warn}}(i) \in \mathbb{Z}_{\ge 0}$ \texttt{WARNING}-level violations. Partition $\mathcal{Q}$ into execution-signature equivalence clusters $\mathcal{C}_r = \{i \in \{1,\dots,K\} : \mathrm{sig}(o_i) = r\}$. Define the shared base invariant weight (\texttt{compute\_candidate\_weight}, noting that failed execution also triggers I1 with $n_{\mathrm{err}}(i) \ge 1$)
 \begin{equation}
-  \text{Score}(\mathcal{C}_r) = \!\sum_{i \in \mathcal{C}_r}\! w_i + \beta_{\text{div}} \max\!\big(0,\, |\mathcal{S}_{\text{clean}}(\mathcal{C}_r)| - 1\big),
-  \label{eq:consensus}
+  w_{\mathrm{inv}}(i) =
+  \begin{cases}
+    0, & \text{if } o_i \text{ failed execution}, \\
+    \gamma_{\mathrm{err}}^{\,n_{\mathrm{err}}(i)} \, \gamma_{\mathrm{warn}}^{\,n_{\mathrm{warn}}(i)}, & \text{otherwise},
+  \end{cases}
+  \label{eq:cand_weight}
 \end{equation}
-with $\beta_{\text{div}} = 0.15$ rewarding strategy diversity $\mathcal{S}_{\text{clean}}(\mathcal{C}_r)$ strictly across \emph{completely issue-free} cluster members. Under Eq.~\eqref{eq:consensus}, error-only clusters ($0$-row, all-\texttt{NULL}, uncast truncation, bare timestamp mis-filtering, or 1-to-many \texttt{LEFT JOIN} ratio distortion) can never outvote an error-free cluster at any ensemble size $K$, and a single invariant-clean candidate ($1.00$) strictly beats two warning-flagged candidates ($2 \times 0.48 = 0.96$).
+with $\gamma_{\mathrm{err}}, \gamma_{\mathrm{warn}} \in (0, 1)$ (canonical defaults $\gamma_{\mathrm{err}} = 0.18$, $\gamma_{\mathrm{warn}} = 0.48$). Set effective weight $w(i) = w_{\mathrm{inv}}(i)$ in Gen~3 (\texttt{consensus\_arbiter.py}) and $w(i) = w_{\mathrm{inv}}(i)\cdot(0.97 + 0.03\,g(i))$ in M4 (\texttt{HierarchicalHybridArbiter}), where $g(i) \in [0, 1]$ is the deterministic GrainSQL compatibility score (preserving $w(i) = 0$ on execution failure). Within each cluster $\mathcal{C}_r$, collapse candidates by originating strategy lineage (\texttt{\_origin\_strategy}) to the highest-ranked representative $i^*(o) \in \mathcal{C}_r$ per distinct lineage $o \in \mathcal{O}(\mathcal{C}_r)$, preventing derived repairs from inflating vote counts. Let $\mathcal{S}_{\mathrm{clean}}(\mathcal{C}_r) = \{o \in \mathcal{O}(\mathcal{C}_r) : o_{i^*(o)} \text{ succeeded} \wedge n_{\mathrm{err}}(i^*(o)) = n_{\mathrm{warn}}(i^*(o)) = 0\}$ be the set of strictly issue-free lineages. For diversity bonus $\beta_{\mathrm{div}} \ge 0$ (default $0.15$), define the cluster score
+\begin{equation}
+\begin{aligned}
+  \mathrm{Score}(\mathcal{C}_r) =\;& \sum_{o \in \mathcal{O}(\mathcal{C}_r)} w\!\big(i^*(o)\big) \\
+  &+ \beta_{\mathrm{div}} \max\!\big(0,\, |\mathcal{S}_{\mathrm{clean}}(\mathcal{C}_r)| - 1\big),
+\end{aligned}
+  \label{eq:consensus_score}
+\end{equation}
+(capped at $1.50$ in M4 without altering ordering below $1.50$), and rank clusters lexicographically under $\prec_{\mathrm{lex}}$ by
+\begin{equation}
+\begin{aligned}
+  \Phi(\mathcal{C}_r) = \Big(&\mathbb{I}\big[\exists\, i \in \mathcal{C}_r : o_i \text{ succeeded} \wedge n_{\mathrm{err}}(i) = 0\big], \\
+  &\mathrm{Score}(\mathcal{C}_r)\Big).
+\end{aligned}
+  \label{eq:lex_key}
+\end{equation}
+\end{definition}
+
+\begin{theorem}[Lexicographic Invariant-Weighted Consensus Dominance]
+\label{thm:consensus}
+Under Definition~1, for both Gen~3 (\texttt{consensus\_arbiter.py}) and M4 (\texttt{HierarchicalHybridArbiter}), for every ensemble size $K \ge 1$, every error penalty $\gamma_{\mathrm{err}} \in (0, 1)$, and every $\beta_{\mathrm{div}} \ge 0$:
+\begin{enumerate}
+  \item[\textup{(a)}] \textbf{Strict Error-Cluster Exclusion:} Let $\mathcal{C}_r$ be any cluster containing at least one error-free executing candidate ($\exists\, i \in \mathcal{C}_r : o_i \text{ succeeded} \wedge n_{\mathrm{err}}(i) = 0$), and let $\mathcal{C}_{r'}$ be any error-only cluster ($\forall\, j \in \mathcal{C}_{r'} : \neg o_j\text{ succeeded} \vee n_{\mathrm{err}}(j) \ge 1$). Then $\Phi(\mathcal{C}_{r'}) \prec_{\mathrm{lex}} \Phi(\mathcal{C}_r)$ holds unconditionally---even when $|\mathcal{C}_{r'}| = K - 1$ and $|\mathcal{C}_r| = 1$.
+  \item[\textup{(b)}] \textbf{Bounded Warning-Majority Resistance:} With canonical parameters $\gamma_{\mathrm{warn}} = 0.48$ and $\beta_{\mathrm{div}} = 0.15$ at $K \le 3$, any singleton cluster $\mathcal{C}_r = \{i^*\}$ whose member is completely issue-free ($n_{\mathrm{err}}(i^*) = n_{\mathrm{warn}}(i^*) = 0$) strictly outranks any two-lineage cluster $\mathcal{C}_{r'}$ whose representative lineages $\{j_1, j_2\}$ are error-free yet each carry at least one warning ($n_{\mathrm{warn}}(j_1), n_{\mathrm{warn}}(j_2) \ge 1$)---unconditionally in both Gen~3 and M4, and without triggering M4's selective LLM dispute pass.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For part~(a), because $\mathcal{C}_r$ contains at least one executing candidate $i$ with $n_{\mathrm{err}}(i) = 0$, the leading coordinate of $\Phi(\mathcal{C}_r)$ evaluates to $\phi_1(\mathcal{C}_r) = 1$, whereas every $j \in \mathcal{C}_{r'}$ either fails execution or satisfies $n_{\mathrm{err}}(j) \ge 1$, giving $\phi_1(\mathcal{C}_{r'}) = 0$. Since $0 < 1$ strictly in the leading component of $\prec_{\mathrm{lex}}$, $\Phi(\mathcal{C}_{r'}) \prec_{\mathrm{lex}} \Phi(\mathcal{C}_r)$ holds for all $K \ge 1$ regardless of $|\mathcal{C}_{r'}|$, $\gamma_{\mathrm{err}} \in (0, 1)$, $g(\cdot)$, or $\mathrm{Score}(\mathcal{C}_{r'})$. (Under a non-lexicographic weighted sum alone, $m > \gamma_{\mathrm{err}}^{-1}$ erroneous lineages would eventually outvote one clean candidate; the lexicographic indicator eliminates that threshold completely.)
+
+For part~(b), both $\mathcal{C}_r$ and $\mathcal{C}_{r'}$ contain error-free executing candidates, so $\phi_1(\mathcal{C}_r) = \phi_1(\mathcal{C}_{r'}) = 1$ and ranking reduces to $\mathrm{Score}(\cdot)$. For the strictly issue-free singleton $\mathcal{C}_r = \{i^*\}$, $w_{\mathrm{inv}}(i^*) = \gamma_{\mathrm{err}}^0 \gamma_{\mathrm{warn}}^0 = 1.00$ and $|\mathcal{S}_{\mathrm{clean}}(\mathcal{C}_r)| = 1$. Hence $\mathrm{Score}(\mathcal{C}_r) = 1.00$ in Gen~3 and $\mathrm{Score}(\mathcal{C}_r) = 0.97 + 0.03\,g(i^*) \ge 0.97$ in M4 even in the worst case $g(i^*) = 0$ (reaching $1.00$ when grain-clean). Conversely, for $\mathcal{C}_{r'}$ with warning-flagged lineage representatives $j_1, j_2$ ($n_{\mathrm{warn}}(j_1), n_{\mathrm{warn}}(j_2) \ge 1$), zero-issue gating forces $|\mathcal{S}_{\mathrm{clean}}(\mathcal{C}_{r'})| = 0$, so the diversity bonus is $\beta_{\mathrm{div}} \max(0, 0 - 1) = 0$. Because $0.97 + 0.03\,g(j_k) \le 1.00$ for all $g(j_k) \in [0, 1]$, both arbiters satisfy $w(j_k) \le w_{\mathrm{inv}}(j_k) = \gamma_{\mathrm{warn}}^{\,n_{\mathrm{warn}}(j_k)} \le \gamma_{\mathrm{warn}} = 0.48$, yielding
+\begin{align*}
+  \mathrm{Score}(\mathcal{C}_{r'})
+  &= w(j_1) + w(j_2) \le \gamma_{\mathrm{warn}}^{\,n_{\mathrm{warn}}(j_1)} + \gamma_{\mathrm{warn}}^{\,n_{\mathrm{warn}}(j_2)} \\
+  &\le 2\gamma_{\mathrm{warn}} = 0.96 < 0.97 \le \mathrm{Score}(\mathcal{C}_r) < 1.50,
+\end{align*}
+so $\Phi(\mathcal{C}_{r'}) \prec_{\mathrm{lex}} \Phi(\mathcal{C}_r)$ holds unconditionally in both arbiters. Finally, in M4 (\texttt{HierarchicalHybridArbiter}), because $\mathcal{C}_r$ is the unique cluster containing an issue-free candidate (\texttt{issue\_free\_cluster\_count} $= 1 < 2$), zero-issue fast-path gating returns $\mathcal{C}_r$ deterministically without invoking selective LLM dispute arbitration.
+\end{proof}
+
+\begin{corollary}[Oracle-Escape via Zero-Token Algebraic Repair]
+Any pure selection operator $\mathcal{S}_{\mathrm{sel}} : \mathcal{Q} \to \mathcal{Q}$ (including unweighted majority vote \texttt{B3} and execution-preview LLM judges \texttt{B4}) has accuracy bounded above by $\mathrm{Oracle}@K(\mathcal{Q}) = \mathbb{I}[\exists\, q \in \mathcal{Q} : \mathrm{EX}(q) = 1]$. Composing a deterministic algebraic rewrite operator $\mathcal{R}_{\mathrm{alg}}$ before arbitration evaluates $\mathcal{V}_{\mathrm{arb}}(\mathcal{Q} \cup \mathcal{R}_{\mathrm{alg}}(\mathcal{Q}))$, strictly permitting $\mathrm{EX}(\hat{q}) = 1$ even when $\mathrm{Oracle}@K(\mathcal{Q}) = 0$ whenever a broken candidate differs from a valid query by a repairable invariant (I4, I5, I7, I10, I11, or cloud \texttt{I13}).
+\end{corollary}
+
+\begin{theorem}[Deterministic Execution Safety \& Cloud Scan-Cost Ceiling]
+\label{thm:safety}
+Let $\mathcal{E}_{\mathrm{SQLite}}$ denote the \texttt{SQLiteReadOnlySandbox} and $\mathcal{E}_{\mathrm{BQ}}$ denote the \texttt{BigQueryReadOnlySandbox} governed by policy $(B_{\max}, \mathcal{P}_{\mathrm{part}}, \tau_{\mathrm{part}})$ where $B_{\max} > 0$ is the hard byte ceiling, $\mathcal{P}_{\mathrm{part}}$ is the set of declared partitioned table-column pairs, and $\tau_{\mathrm{part}} \ge 0$ is \texttt{partition\_scan\_threshold\_bytes} (default $0$). Then for any untrusted LLM-generated string $q$:
+\begin{enumerate}
+  \item[\textup{(a)}] \textbf{Zero State-Mutation Probability:} Neither $\mathcal{E}_{\mathrm{SQLite}}$ nor $\mathcal{E}_{\mathrm{BQ}}$ can execute a state-mutating DDL, DML, or multi-statement payload ($P(\text{mutation}) = 0$).
+  \item[\textup{(b)}] \textbf{Hard Pre-Execution Billing Ceiling:} Every query executed live on $\mathcal{E}_{\mathrm{BQ}}$ satisfies $\mathrm{bytes}_{\mathrm{billed}}(q) \le B_{\max}$, bounding worst-case per-query on-demand scan cost by $(B_{\max} / 2^{40}) \cdot C_{\mathrm{TiB}}$ (at $B_{\max} = 10\,\mathrm{GiB}$ and public pricing $C_{\mathrm{TiB}} = \$6.25/\mathrm{TiB}$, $\le \$0.0611$/query), and any query triggering \texttt{I13\_\allowbreak UNPARTITIONED\_\allowbreak FULL\_\allowbreak SCAN} with $\mathrm{total\_bytes\_processed} > \tau_{\mathrm{part}}$ is intercepted prior to compute billing.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For part~(a), on $\mathcal{E}_{\mathrm{SQLite}}$, the database connection is opened with RFC~8089 read-only URI flag \texttt{mode=ro} (OS/kernel-level write rejection), gated by a literal-aware single-statement \texttt{SELECT}/\texttt{WITH} validator (\texttt{\_validate\_single\_readonly\_select}), and locked by a C-level \texttt{sqlite3\_set\_authorizer} callback enforcing a closed \emph{action-code allow-list} (\texttt{SQLITE\_SELECT}, \texttt{SQLITE\_READ}, \texttt{SQLITE\_FUNCTION}, \texttt{SQLITE\_RECURSIVE}) paired with a side-effect and memory-bomb \emph{function deny-list} (\texttt{\_BLOCKED\_FUNCTIONS}: \texttt{load\_extension}, \texttt{fts3\_tokenizer}, \texttt{writefile}, \texttt{readfile}, \texttt{edit}, \texttt{randomblob}, \texttt{zeroblob})---returning \texttt{SQLITE\_DENY} for all mutation, schema, attachment, \texttt{PRAGMA}, and blocked-function actions at statement-preparation time---while \texttt{set\_progress\_handler} enforces a hard VM opcode timeout. On $\mathcal{E}_{\mathrm{BQ}}$, prior to any network submission, \texttt{assert\_bigquery\_read\_only}$(q)$ strips SQL comments and quoted string literals in a single pass and raises \texttt{BigQueryMutationBlockedError} on any multi-statement semicolon chain, unclosed literal/comment, non-\texttt{SELECT} entrypoint, or DDL/DML/procedural token (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, \texttt{DROP}, \texttt{ALTER}, \texttt{CREATE}, \texttt{MERGE}, \texttt{TRUNCATE}, \texttt{GRANT}, \texttt{REVOKE}, \texttt{EXPORT}, \texttt{LOAD}, \texttt{COPY}, \texttt{CALL}, \texttt{EXECUTE}, \texttt{BEGIN}, \texttt{DECLARE}, \texttt{SET}, \texttt{SYSTEM}). Because both gates fail closed before query execution, $P(\text{mutation}) = 0$.
+
+For part~(b), $\mathcal{E}_{\mathrm{BQ}}$ enforces a two-stage invariant protocol: (1)~every read-only candidate first submits a BigQuery REST~v2 \texttt{jobs.insert} request (\texttt{POST .../jobs}) with \texttt{configuration.dryRun=True} and \texttt{useLegacySql=False}, incurring zero compute billing while returning exact engine-estimated \texttt{total\_bytes\_processed} ($\mathrm{bytes}_{\mathrm{dry}}(q)$) and referenced tables; if $\mathrm{bytes}_{\mathrm{dry}}(q) > B_{\max}$ or if \texttt{detect\_unpartitioned\_full\_scan} flags a table $(T, c_{\mathrm{part}}) \in \mathcal{P}_{\mathrm{part}}$ under guard enforcement with $\mathrm{bytes}_{\mathrm{dry}}(q) > \tau_{\mathrm{part}}$---where static pruning analysis parses top-level boolean \texttt{OR}/\texttt{AND} predicates soundly inside \texttt{WHERE}/\texttt{ON} clauses, requiring \emph{every} top-level \texttt{OR} disjunct (and at least one \texttt{AND} conjunct) to constrain $c_{\mathrm{part}}$ or \texttt{\_PARTITIONDATE}/\texttt{\_PARTITIONTIME}---execution aborts locally with \texttt{BigQueryCostCeilingError}; (2)~any live \texttt{jobs.insert} additionally passes server-side \texttt{maximumBytesBilled} $= B_{\max}$, guaranteeing that even under concurrent table growth between dry-run and execution, BigQuery's query engine refuses to bill above $B_{\max}$.
+\end{proof}
 
 \input{tables/diagnostic_main.tex}
 \input{tables/diagnostic_ablation.tex}
 
-\section{Experimental Evaluation}
-\label{sec:experiments}
+\subsection{Deterministic Mechanism Verification Oracle (\texorpdfstring{$N=48$}{N=48}) \epFormal{}}
+\label{sec:unit_oracle}
+\textbf{Critical Epistemic Labeling:} Tables~\ref{tab:diagnostic_main} and~\ref{tab:diagnostic_ablation} report a \textbf{Deterministic Mechanism Verification Suite (Formal Unit Oracle)} driven by \texttt{SchemaGuidedDiagnosticSynthesizer} over three clean-room multi-table SQLite schemas (\texttt{schools\_mini}, \texttt{finance\_mini}, \texttt{clinical\_mini}; $24$ Clean and $24$ spoken-perturbed unit cases injecting orphan legacy tables, opaque FK bridge tables, integer truncation, ascending \texttt{NULL} extrema, and dirty literals). \emph{We explicitly treat these $100.0\%$ unit scores strictly as deterministic mechanism soundness checks confirming Theorem~1 and Corollary~1 in $<10$\,ms---never as live LLM empirical SOTA.}
 
-\subsection{Experimental Setup \& Controlled Operator Baselines}
-We evaluate all systems using two official BIRD-SQL metrics~\cite{li2023bird} plus paired exact significance testing: (1) \textbf{Execution Accuracy (EX \%)}, measuring relational set equivalence (or row-order-preserving equivalence when \texttt{ORDER BY} is present) between predicted and gold result sets with IEEE-754 floating-point tolerance; (2) \textbf{Reward-based Valid Efficiency Score (R-VES)}, applying the official BIRD Mini-Dev piecewise speed-ratio reward ($\{0, 0.25, 0.50, 0.75, 1.00, 1.25\}$ scaled to $0\text{--}100$) over median interleaved warm sandbox runs; and (3) two-sided \textbf{exact paired McNemar binomial $p$-values} on discordant predictions.
+Table~\ref{tab:diagnostic_main} isolates each operator failure mechanism deterministically: Raw DDL (\texttt{B0}) and Metadata-Enriched DDL (\texttt{B0+}) stall at $37.5\%$ Clean EX ($644$/$659$ tokens) due to unpruned legacy orphan tables; \texttt{B1\_LexicalCoT} removes simple distractors ($100.0\%$ Simple) but drops lexically opaque bridge tables ($25.0\%$ Mod.); \texttt{B2\_ExecRefiner} restores multi-hop joins ($45.8\%$ Clean) yet ignores silent SQLite integer truncation and \texttt{NULL} extrema; \texttt{B3\_ValueMajorityVote} collapses to $0.0\%$ Challenging EX ($54.2\%$ Clean, $2{,}436$ tokens) when $2/3$ non-defensive strategies outvote the single valid query (demonstrating majority-voting tyranny); and \texttt{B4\_LLMJudge} resolves Clean disagreements ($100.0\%$ Clean, $2{,}656$ tokens) yet drops to $70.8\%$ on perturbed utterances whenever $0/3$ raw candidates succeed ($\mathrm{Oracle}@3 = 0\%$, illustrating Corollary~1). Both \textbf{Legacy Argus-SQL} ($2{,}193$ tokens, $4.06$\,ms Clean p50 / $8.16$\,ms p95) and \textbf{Synthesized Argus-SQL (M4)} ($2{,}111$ tokens---$-13.3\%$ vs.\ \texttt{B3} and $-20.5\%$ vs.\ \texttt{B4}---at $4.81$\,ms Clean p50 / $8.65$\,ms p95) reach $100.0\%$ unit verification across all $48$ cases. Leave-one-out ablations (Table~\ref{tab:diagnostic_ablation}) confirm every operator is load-bearing: removing Semantic Verification \& Repair drops Clean/Voice verification by $-45.8$ points ($54.2\%$), removing Steiner FK Closure drops $-29.2$ points ($70.8\%$), removing 3-Gram Value Grounding drops $-25.0$ Clean / $-37.5$ Voice points, removing Voice Canonicalization drops $-4.2$ Clean / $-29.2$ Voice points, and removing Adaptive Fast-Path inflates tokens ($2{,}436$ vs.\ $2{,}193$) at identical accuracy.
 
-\paragraph{Controlled Operator Baselines vs.\ Multi-Agent Literature Systems.}
-While Table~\ref{tab:literature_landscape} reports official numbers from full third-party multi-agent systems (\emph{e.g.}, \texttt{DIN-SQL}'s 4-module few-shot pipeline, \texttt{DAIL-SQL}'s masked training-set $k$-shot retrieval, and \texttt{MCS-SQL}/\texttt{CHESS}/\texttt{CHASE-SQL}'s 10--25-call agent ensembles), porting full multi-agent pipelines conflates $10\times$--$20\times$ token-budget disparities with individual operator efficacy. To isolate each architectural mechanism fairly under an identical LLM port, prompt protocol, and read-only sandbox ($K \in \{1, 3\}$), we construct six progressive \textbf{Controlled Operator Baselines}:
+Companion deterministic component micro-benchmarks over the same $48$-task unit oracle confirm the individual M4 operator selections: character 3-gram indexing achieves $100.0\%$ value grounding in $0.24$\,ms versus $70.8\%$ for exact hash maps; profiled \texttt{MIN..MAX} bounds reach $100.0\%$ versus $87.5\%$ for unbounded schemas; invariant-weighted and grain-compatibility verification achieve $100.0\%$ at $0.01$\,ms and $0$ extra tokens versus $54.2\%$ for unweighted majority voting; and \texttt{MultiTierRefinementEngine} reaches $75.0\%$ recovery in $0.14$\,ms at $0$ tokens versus $54.2\%$ for standalone algebraic repair and $8.3\%$ for syntactic-only refiners (\texttt{B2}/\texttt{MAC-SQL}).
+
+% ============================================================================
+\section{Phase II Controlled Operator Experiments on Clean BIRD Mini-Dev (\texorpdfstring{$N=498$}{N=498})}
+\label{sec:phase2}
+\noindent\textbf{Epistemic Status:} \epStat{} (completed live \texttt{gemini-3.7-flash} runs on full Clean \texttt{BIRD Mini-Dev}, $N=498$, commit \texttt{e782c0362d10}, SHA-256 \texttt{202ed6841b022fe8...}; pending closure arms explicitly marked \pending{}).
+
+\subsection{Controlled Operator Ladder \& Audit-Corrected Rigor}
+\label{sec:setup_phase2}
+To attribute accuracy gains without confounding LLM backbones or $20\times$ multi-agent call budgets, we evaluate seven live, backbone-matched systems (\texttt{gemini-3.7-flash}, $K \in \{1, 3\}$) across all \textbf{$N=498$ Clean queries} ($148$ \textsc{Simple}, $248$ \textsc{Moderate}, $102$ \textsc{Challenging}) spanning the $11$ official public \texttt{BIRD Mini-Dev} SQLite databases~\cite{li2023bird}:
 \begin{itemize}
-  \item \textbf{Raw DDL}: True un-enriched \texttt{CREATE TABLE} DDL (column types and PK/FK constraints only; zero inline metadata comments), $K=1$.
-  \item \textbf{Metadata-Enriched DDL}: Full unpruned schema enriched with our offline statistical \texttt{MIN..MAX} \texttt{range:}, SQLite \texttt{examples:}, and merged CSV codebook annotations, $K=1$—cleanly isolating offline schema profiling from Raw DDL.
-  \item \textbf{Lexical-Pruning CoT}: Deterministic lexical column pruning (no cell index or FK closure) + single-pass decomposed CoT ($K=1$).
-  \item \textbf{Execution-Guided Refiner}: FK-closed schema linking + bounded SQLite \texttt{syntax/\allowbreak empty-result} LLM refinement ($1$ repair pass max).
-  \item \textbf{Value-Grounded Majority Vote}: Competitive character 3-gram cell-value grounding (with multi-word proper-noun, quoted-literal, and code extraction) + FK-closed linking + $K=3$ unweighted execution self-consistency voting.
-  \item \textbf{Execution-Preview LLM Judge}: Identical value-grounded $K=3$ candidate pool as Value-Grounded Majority Vote, augmented with an \texttt{MCS-SQL}/\allowbreak\texttt{CHESS}-style Multiple-Choice \& Execution-Preview LLM Judge invoked whenever executing candidates form $\ge 2$ distinct result clusters.
+  \item \textbf{\texttt{B0\_RawDDL}} ($K=1$): Un-enriched \texttt{CREATE TABLE} DDL only (column types and PK/FK constraints; zero inline comments).
+  \item \textbf{\texttt{B0+\_EnrichedMDDL}} ($K=1$): Full DDL augmented with offline \texttt{MIN..MAX} \texttt{range:}, SQLite \texttt{examples:}, and CSV codebook annotations.
+  \item \textbf{\texttt{B1\_LexicalCoT}} ($K=1$): Deterministic lexical pruning (no cell index or FK closure) + single-pass decomposed CoT.
+  \item \textbf{\texttt{B2\_ExecRefiner}} ($K=1$ + $\le 1$ repair): FK-closed linking + bounded SQLite syntax/empty-result LLM refiner (\texttt{MAC-SQL}-style~\cite{wang2025macsql}).
+  \item \textbf{\texttt{B3\_ValueMajorityVote}} ($K=3$): Character 3-gram cell grounding + FK-closed linking + unweighted execution self-consistency voting~\cite{wang2023selfconsistency}.
+  \item \textbf{\texttt{B4\_LLMJudge}} ($K=3$ + Judge): Identical candidate pool to \texttt{B3} plus an \texttt{MCS-SQL}/\texttt{CHESS}-style execution-preview LLM judge whenever $\ge 2$ clusters form~\cite{lee2025mcssql,talaei2024chess}.
+  \item \textbf{\texttt{Argus-SQL}} (Gen~3, adaptive $K \in \{1,3\}$): Full linking, 3-gram value index, 13-invariant verifier, zero-token algebraic repair, and lexicographic consensus.
 \end{itemize}
+Metrics follow official BIRD-SQL definitions~\cite{li2023bird} plus strict inferential statistics: Execution Accuracy (\textbf{EX \%}) with $95\%$ Wilson confidence intervals~\cite{wilson1927probable}, Reward-based Valid Efficiency Score (\textbf{R-VES}), \textbf{Silent Failure Rate (SFR)} $= \frac{\text{count}(\text{silent wrong})}{\text{count}(\text{all wrong})}$, and two-sided exact paired McNemar binomial $p$-values~\cite{mcnemar1947note} adjusted via Holm--Bonferroni across $m=6$ pairwise comparisons~\cite{holm1979simple}.
 
-\paragraph{Controlled Diagnostic Verification (\texttt{Mini-BIRD} \& \texttt{Voice-BIRD}).}
-To verify operator behavior deterministically without API stochasticity, we materialize three multi-table SQLite databases (\texttt{schools\_\allowbreak mini}, \texttt{finance\_\allowbreak mini}, and \texttt{clinical\_\allowbreak mini}), each containing a parent entity table, a lexically opaque FK bridge table, a fact table with nullable scores and integer ratio columns, and a legacy orphan distractor table, across 24 stratified clean queries ($8$ \textsc{Simple}, $8$ \textsc{Moderate}, $8$ \textsc{Challenging}) and 24 paired \textbf{Voice-BIRD} spoken utterances (\texttt{SchemaGuided\allowbreak Diagnostic\allowbreak Synthesizer}).
+\paragraph{Transparent Instrumentation Audit Disclosure.}
+A pre-publication audit of our evaluation client exposed two subtle experimental confounds in the completed Gen~3 bundle:
+(1)~\emph{Reasoning-Budget Asymmetry:} zero-shot baselines \texttt{B0\_RawDDL} and \texttt{B0+\_EnrichedMDDL} executed with \texttt{thinkingBudget=0}, whereas \texttt{B1}--\texttt{B4} and \texttt{Argus-SQL} executed with \texttt{thinkingBudget} $\ge 2048$, partially confounding model-side reasoning tokens with system-side operators; and
+(2)~\emph{SHA-256 Cache Latency Distortion:} in-memory prompt deduplication served repeated prompt digests in $\sim 0$\,ms, under-counting observed wall-clock p50 for \texttt{B4\_LLMJudge} (which shares \texttt{B3}'s $K=3$ prompts) and for canonicalized \texttt{Voice-BIRD} runs (Appendix~\ref{app:voice}).
+Rather than obscuring these confounds, Table~\ref{tab:bird_clean_498} reports the verified completed $N=498$ Clean numbers transparently with explicit notes, and defines two pending Phase~A closure arms---\textbf{\texttt{B0+\_EnrichedMDDL\_Think}} (\texttt{thinkingBudget=2048}) and \textbf{\texttt{Synthesized Argus-SQL (M4)}}---instrumented to emit \texttt{uncached\_llm\_latency\_ms}, \texttt{local\_middleware\_ms}, \texttt{cache\_hit\_count}, and raw-candidate \texttt{Oracle-Escape} telemetry.
 
-\subsection{Comparative Progression \& Ablation Analysis}
+\begin{table*}[t]
+\centering
+\small
+\caption{Phase~II controlled operator evaluation on the full public Clean \texttt{BIRD Mini-Dev} benchmark ($N=498$: $148$ Simple, $248$ Moderate, $102$ Challenging; \texttt{gemini-3.7-flash}; \epStat{}). Completed rows come verbatim from SHA-256-verified bundle \texttt{202ed6841b022fe8} (commit \texttt{e782c0362d10}). Paired exact McNemar $p$-values and $6$-way Holm--Bonferroni adjusted $p$-values compare each baseline against Gen~3 \texttt{Argus-SQL} (discordant wins:losses shown as $b{:}c$). Phase~A closure arms isolating \texttt{thinkingBudget=2048} and M4 synthesis are explicitly marked \pendshort{}.}
+\label{tab:bird_clean_498}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+\textbf{System / Controlled Arm} & \textbf{Simple} & \textbf{Mod.} & \textbf{Chall.} & \textbf{Clean EX \%} & \textbf{R-VES} & \textbf{SFR} & \textbf{Obs.\ p50 / p95} & \textbf{Mean} & \textbf{McNemar $p$} & \textbf{Holm $p$} \\
+\textbf{(Clean \texttt{BIRD Mini-Dev}, $N=498$)} & \textbf{EX} & \textbf{EX} & \textbf{EX} & \textbf{(95\% Wilson CI)} & & \textbf{(\%)} & \textbf{(s)} & \textbf{Tok.} & \textbf{($b{:}c$ vs.\ Argus)} & \textbf{($m=6$)} \\
+\midrule
+\texttt{B0\_RawDDL} ($T{=}0$, $K{=}1$)$^\dagger$ & 81.8 & 65.7 & 55.9 & 68.5 {\scriptsize [64.3, 72.4]} & 67.7 & 89.8 & 10.7 / 59.9 & 1{,}953 & $\mathbf{1.17\times 10^{-4}}$ {\scriptsize (29:6)} & $\mathbf{7.01\times 10^{-4}}$ \\
+\texttt{B0+\_EnrichedMDDL} ($T{=}0$, $K{=}1$)$^\dagger$ & 85.1 & 68.5 & 57.8 & 71.3 {\scriptsize [67.2, 75.1]} & 70.4 & 97.2 & 8.5 / 28.0 & 3{,}888 & 0.064 {\scriptsize (14:5, NS)} & 0.176 {\scriptsize (NS)} \\
+\texttt{B1\_LexicalCoT} ($T{\ge}2048$, $K{=}1$) & 82.4 & 68.2 & 61.8 & 71.1 {\scriptsize [67.0, 74.9]} & 69.8 & 95.8 & 10.1 / 38.5 & 3{,}975 & 0.041$^*$ {\scriptsize (15:5)} & 0.176 {\scriptsize (NS)} \\
+\texttt{B2\_ExecRefiner} ($T{\ge}2048$, $K{=}1{+}\text{R}$) & 83.1 & 69.0 & 59.8 & 71.3 {\scriptsize [67.2, 75.1]} & 70.3 & 99.3 & 12.8 / 52.9 & 4{,}073 & 0.035$^*$ {\scriptsize (12:3)} & 0.176 {\scriptsize (NS)} \\
+\texttt{B3\_ValueMajorityVote} ($T{\ge}2048$, $K{=}3$) & 84.5 & 70.2 & 58.8 & 72.1 {\scriptsize [68.0, 75.8]} & 71.4 & 97.8 & 39.9 / 114.9 & 11{,}864 & 0.227 {\scriptsize (8:3, NS)} & 0.227 {\scriptsize (NS)} \\
+\texttt{B4\_LLMJudge} ($T{\ge}2048$, $K{=}3{+}\text{J}$)$^\ddagger$ & 83.1 & 70.2 & 57.8 & 71.5 {\scriptsize [67.4, 75.3]} & 70.3 & 97.9 & 35.9 / 106.2 & 12{,}106 & 0.057 {\scriptsize (11:3, NS)} & 0.176 {\scriptsize (NS)} \\
+\textbf{\texttt{Argus-SQL} (Gen 3, Adaptive $1/3$)} & \textbf{85.1} & \textbf{70.6} & \textbf{61.8} & \textbf{73.1} {\scriptsize [69.0, 76.8]} & \textbf{72.3} & 99.3 & 30.5 / 109.5 & 11{,}934 & --- & --- \\
+\midrule
+\texttt{B0+\_EnrichedMDDL\_Think} ($T{=}2048$, $K{=}1$) & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\textbf{\texttt{Synthesized Argus-SQL (M4)}} ($T{=}2048$) & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\bottomrule
+\multicolumn{11}{l}{\footnotesize $^\dagger$Executed with \texttt{thinkingBudget=0}; \texttt{B0+\_EnrichedMDDL\_Think} isolates model reasoning lift. $^\ddagger$Observed p50 reflects SHA-256 prompt cache reuse from \texttt{B3}. $^*$Nominal $p < 0.05$, not significant after 6-way Holm--Bonferroni correction (NS = non-significant).}
+\end{tabular}%
+}
+\end{table*}
 
-Table~\ref{tab:diagnostic_main} traces the operator progression from Raw DDL to \textbf{Argus-SQL}:
+\subsection{RQ1: Controlled Operator Attribution on Clean BIRD Mini-Dev}
+\label{sec:rq1_live}
+Table~\ref{tab:bird_clean_498} yields four rigorous empirical findings (\epStat{}):
 \begin{enumerate}
-  \item \textbf{Schema Overload vs.\ Lexical \& Execution-Refiner Operators}: Both Raw DDL and Metadata-Enriched DDL stall at $37.5\%$ Clean EX because unpruned legacy tables (\texttt{frpm\_\allowbreak legacy}, \texttt{loans\_\allowbreak legacy}) hijack table-agnostic aggregations. Lexical-Pruning CoT eliminates orphan distractors on simple lookups ($100.0\%$ Simple EX) but drops intermediate bridge tables ($25.0\%$ Mod.\ EX); Execution-Guided Refiner restores multi-hop FK joins ($45.8\%$ Clean EX) yet remains blind to silent SQLite integer truncation and \texttt{NULL} extrema.
-  \item \textbf{Value-Grounded Majority Vote vs.\ Execution-Preview LLM Judge}: Value-Grounded Majority Vote grounds multi-word and prefix literals ($62.5\%$ Mod.\ EX, $54.2\%$ Clean EX), but $2/3$ non-defensive strategies outvote the single \texttt{REAL}-cast candidate ($0.0\%$ Chall.\ EX). Adding the Execution-Preview LLM Judge rescues all Clean \texttt{NULL}-sort and division disagreements ($100.0\%$ Clean EX)—confirming it as a strong selector—yet requires $+23.0\%$ more tokens than \textbf{Argus-SQL} ($2{,}204$ vs.\ $1{,}792$) plus a second sequential LLM round-trip, and drops $-29.2$ points on spoken \texttt{Voice-BIRD} ($70.8\%$ EX) whenever spoken quantifiers or colloquial shorthands cause $0/3$ candidates to succeed ($\text{Oracle}@3 = 0\%$).
-  \item \textbf{The Argus-SQL Sweet Spot}: Uniting voice canonicalization, FK-discounted Steiner linking, 3-gram grounding, and $<1$\,ms zero-token algebraic repair achieves $100.0\%$ Clean and Voice EX ($p = 5.96 \times 10^{-8}$ vs.\ Value-Grounded Majority Vote; $p = 1.56 \times 10^{-2}$ vs.\ Execution-Preview LLM Judge) at $1{,}792$ mean tokens ($-9.7\%$ vs.\ Value-Grounded Majority Vote, $-18.7\%$ vs.\ Execution-Preview LLM Judge).
+  \item \textbf{Top Overall Clean EX \& R-VES:} \textbf{Argus-SQL} ranks highest among all seven live systems at \textbf{$73.1\%$ Clean EX ($364/498$, $95\%$ CI $[69.0, 76.8]$)} and \textbf{$72.3$ R-VES}, achieving the strongest score in every difficulty tier ($85.1\%$ Simple, $70.6\%$ Moderate, $61.8\%$ Challenging) and cutting median latency by $23.4\%$ relative to \texttt{B3\_ValueMajorityVote} ($30.5$\,s vs.\ $39.9$\,s) via complexity-gated $K=1$ fast-path routing on simple lookups.
+  \item \textbf{Offline Schema Profiling Is a High-Leverage, Low-Cost Operator:} Adding statistical \texttt{MIN..MAX} bounds, cell examples, and codebook comments alone (\texttt{B0+\_EnrichedMDDL} vs.\ \texttt{B0\_RawDDL}) lifts Clean EX by \textbf{$+2.8$ points} ($71.3\%$ vs.\ $68.5\%$; $25$ vs.\ $11$ discordant wins, exact McNemar $p = 0.029$) while slashing empty-result value drift by $75\%$ ($16 \to 4$) and lowering median latency ($8.5$\,s vs.\ $10.7$\,s).
+  \item \textbf{Honest Significance Boundary Across Controlled Arms:} \textbf{Argus-SQL}'s $+4.6$-point gain over \texttt{B0\_RawDDL} ($29$ wins vs.\ $6$ losses) is highly significant both before ($p = 1.17 \times 10^{-4}$) and after 6-way Holm--Bonferroni correction ($p = 7.01 \times 10^{-4}$). Paired gains over \texttt{B1\_LexicalCoT} ($71.1\%$, $15{:}5$, $p = 0.041$) and \texttt{B2\_ExecRefiner} ($71.3\%$, $12{:}3$, $p = 0.035$) reach nominal significance ($p < 0.05$) but do \emph{not} survive conservative 6-way Holm adjustment ($p = 0.176$). Crucially, differences versus \textbf{\texttt{B0+\_EnrichedMDDL}} ($71.3\%$, $14{:}5$, $p = 0.064$), \textbf{\texttt{B4\_LLMJudge}} ($71.5\%$, $11{:}3$, $p = 0.057$), and \textbf{\texttt{B3\_ValueMajorityVote}} ($72.1\%$, $8{:}3$, $p = 0.227$) are \textbf{not statistically significant} at $N=498$.
+  \item \textbf{Extra LLM Judges Underperform Deterministic Consensus:} Notably, \texttt{B4\_LLMJudge} scores \emph{below} unweighted \texttt{B3\_ValueMajorityVote} ($71.5\%$ vs.\ $72.1\%$; $70.3$ vs.\ $71.4$ R-VES) while consuming more tokens ($12{,}106$ vs.\ $11{,}864$), reinforcing that an ungrounded LLM preview selector is vulnerable to plausible-looking wrong rows.
 \end{enumerate}
 
-Table~\ref{tab:diagnostic_ablation} confirms via leave-one-out ablations that every stage is load-bearing: disabling Semantic Verification \& Algebraic Repair causes the sharpest drop ($-45.8$ EX points), followed by removing Steiner FK Closure ($-29.2$ points), 3-Gram Value Grounding ($-25.0$ Clean / $-37.5$ Voice points), and Voice Canonicalization ($-4.2$ Clean / $-29.2$ Voice points), while disabling the Adaptive Fast-Path inflates mean token consumption ($1{,}984$ vs.\ $1{,}792$) with zero accuracy benefit.
+Per-database accuracy for \textbf{Argus-SQL} across the $11$ databases reveals stark domain-semantic dispersion: clean structural schemas reach \textbf{$96.2\%$} (\texttt{superhero}, $52$ tasks) and \textbf{$85.4\%$} (\texttt{student\_club}, $48$), followed by \texttt{european\_football\_2} ($76.5\%$, $51$), \texttt{codebase\_community} ($73.5\%$, $49$), \texttt{card\_games} ($71.2\%$, $52$), \texttt{debit\_card\_specializing} ($70.0\%$, $30$), \texttt{financial} ($70.0\%$, $30$), \texttt{toxicology} ($70.0\%$, $40$), and \texttt{formula\_1} ($66.7\%$, $66$), whereas business-formula-dense domains fall to \textbf{$60.0\%$} (\texttt{thrombosis\_prediction}, $50$) and \textbf{$56.7\%$} (\texttt{california\_schools}, $30$).
+
+\subsection{RQ2: Silent Failure Dominance, Zero-Token Repair, \& the 90.3\% Semantic Ceiling}
+\label{sec:rq2_live}
+Three empirical observations from the $N=498$ Clean telemetry directly answer RQ2 (\epStat{}):
+
+\paragraph{Silent Failures Dominate Modern Enterprise NL2SQL.}
+Across all seven live arms, Silent Failure Rate (SFR) ranges from \textbf{$89.8\%$} (\texttt{B0\_RawDDL}: $141/157$) to \textbf{$99.3\%$} (\texttt{B2\_ExecRefiner}: $142/143$; \texttt{Argus-SQL}: $133/134$). Execution-guided syntax/empty refinement (\texttt{B2}) reduces empty-result errors from $16$ to $1$, yet leaves $142$ silent errors intact because runtime exceptions almost never fire on modern frontier models.
+
+\paragraph{Zero-Token Repair Yield vs.\ Rare LLM Escalation.}
+In \textbf{Argus-SQL}'s $N=498$ Clean run, deterministic zero-token algebraic repair produced the winning candidate on $30$ tasks ($18$ from \texttt{decomposed\_cot}, $8$ from \texttt{skeleton\_minimal}, $4$ from \texttt{formula\_defensive}), achieving $22/30$ ($73.3\%$) exact EX match with zero extra LLM calls; diagnostic LLM repair (Tier~4) escalated on only \textbf{$2 / 498$ tasks ($0.4\%$)} ($1/2$ EX match). Across all $44$ tasks invoking any repair path (\texttt{was\_repaired=True}), $29/44$ ($65.9\%$) succeeded. Measuring exact \emph{Oracle-Escape} (where $0/K$ pre-repair raw candidates matched gold EX) requires logging pre-repair raw candidate outcomes, which is enabled in Step~0 for the pending Phase~A closure run.
+
+\paragraph{The 90.3\% Residual Semantic Ceiling.}
+Table~\ref{tab:failure_triage} decomposes all $134$ remaining Clean failures of \textbf{Argus-SQL} verbatim from our triage report. Only \textbf{$13 / 134$ ($9.7\%$)} triggered any structural or dialect invariant (\texttt{PROJECTION\_\allowbreak ARITY\_\allowbreak DRIFT}, \texttt{EMPTY\_\allowbreak RESULT\_\allowbreak ANOMALY}, \texttt{LEFT\_\allowbreak JOIN\_\allowbreak FILTERED\_\allowbreak RATIO}, \texttt{NON\_\allowbreak KEY\_\allowbreak ENTITY\_\allowbreak GROUPING}, or \texttt{UNFILTERED\_\allowbreak NULL\_\allowbreak ASC\_\allowbreak LIMIT}). An overwhelming \textbf{$121 / 134$ ($90.3\%$)} were \texttt{UNFLAGGED\_\allowbreak LOGIC\_\allowbreak OR\_\allowbreak AGGREGATION\_\allowbreak DRIFT}: syntactically clean, invariant-free queries returning non-empty rows whose business semantics diverged from benchmark conventions. Sanitized traces on \texttt{california\_schools} illustrate this ceiling concretely: adding an unrequested \texttt{RANK()} projection (QID~17), applying \texttt{GROUP BY / HAVING AVG(...)} when gold filtered row-level scores (QID~25), choosing \texttt{OR} versus \texttt{AND} over school open/close date ranges (QID~27), or nesting a partitioned \texttt{RANK()} filter in the wrong order relative to a \texttt{Virtual = 'F'} predicate (QID~41). No dialect-level invariant can infer these organizational conventions from raw DDL alone.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Ranked failure decomposition of all $134$ Clean \texttt{BIRD Mini-Dev} errors ($N=498$) for Gen~3 \textbf{Argus-SQL} (\epStat{}, verbatim from verified triage report).}
+\label{tab:failure_triage}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}clcc@{}}
+\toprule
+\textbf{Rank} & \textbf{Failure Sub-Signature} & \textbf{Count} & \textbf{Share} \\
+\midrule
+1 & \texttt{UNFLAGGED\_LOGIC\_OR\_AGGREGATION\_DRIFT} & \textbf{121} & \textbf{90.3\%} \\
+2 & \texttt{INVARIANT\_FLAGGED:PROJECTION\_ARITY\_DRIFT} & 6 & 4.5\% \\
+3 & \texttt{INVARIANT\_FLAGGED:EMPTY\_RESULT\_ANOMALY} (silent) & 3 & 2.2\% \\
+4 & \texttt{EMPTY\_PREDICTED\_RESULT} (QID~529, \texttt{card\_games}) & 1 & 0.7\% \\
+5 & \texttt{INVARIANT\_FLAGGED:LEFT\_JOIN\_FILTERED\_RATIO} & 1 & 0.7\% \\
+6 & \texttt{INVARIANT\_FLAGGED:NON\_KEY\_ENTITY\_GROUPING} & 1 & 0.7\% \\
+7 & \texttt{INVARIANT\_FLAGGED:UNFILTERED\_NULL\_ASC\_LIMIT} & 1 & 0.7\% \\
+\midrule
+& \textbf{Total Clean Failures ($134 / 498$; EX $= 73.1\%$)} & \textbf{134} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{RQ3: Zero-Leakage Cloud-Context Emulation Protocol}
+\label{sec:rq3_protocol}
+\noindent\textbf{Epistemic Status:} \epArch{} (abstraction mapping) and \epStat{} (experimental protocol; live execution pending).
+
+To test how much of the $90.3\%$ residual semantic ceiling can be closed by commercial cloud context abstractions without confounding vendor platforms or leaking test gold queries, Phase~B evaluates four controlled, backbone-matched pipelines (\texttt{gemini-3.7-flash}, identical read-only sandbox and uncached latency telemetry) over Clean \texttt{BIRD Mini-Dev}:
+\begin{enumerate}
+  \item \textbf{\texttt{P\_Snowflake\_SemanticYAML}:} Emulates Snowflake Cortex Analyst~\cite{snowflake2025cortex} via auto-synthesized logical semantic YAML (dimensions, measures, synonyms) paired with a \emph{strictly zero-leakage} Leave-One-Question-Out / Leave-One-Database-Out (\texttt{LOQO}/\texttt{LODO}) \texttt{ZeroLeakageVerifiedQueryStore} that raises a hard \texttt{DataLeakageViolationError} if any retrieved demonstration shares the target \texttt{question\_id} or normalized question text.
+  \item \textbf{\texttt{P\_Databricks\_GrainViews}:} Emulates Databricks AI/BI Genie spaces and Unity Catalog Metric Views~\cite{databricks2025genie} via \texttt{HybridGrainLinker} strictly scoped to $\le 5$ tables/views with explicit grain join constraints and measure/dimension roles.
+  \item \textbf{\texttt{P\_Google\_KnowledgeCatalog}:} Emulates Google Cloud's Knowledge Catalog + Vertex Context Cache~\cite{gcp2025caapi} via full \texttt{EnterpriseCatalogManager} profiling (\texttt{MIN..MAX} bounds, 3-gram cell grounding, CSV descriptions, cache manifest) with diverse $K=3$ synthesis and invariant consensus \emph{excluding} Tier~1--3 repair so Phase~B isolates catalog grounding from algebraic repair.
+  \item \textbf{\texttt{Synthesized Argus-SQL (M4 + Cloud Context)}:} Combines cloud-catalog context with \texttt{MultiTierRefinementEngine} and \texttt{HierarchicalHybridArbiter}.
+\end{enumerate}
+Table~\ref{tab:cloud_pattern_ablation} specifies the Phase~B evaluation matrix; all numeric fields await live execution and carry explicit \pendshort{} markers.
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Phase~B zero-leakage cloud-context emulation protocol on Clean \texttt{BIRD Mini-Dev} (RQ3; \epStat{} protocol). Zero numbers are fabricated prior to live execution.}
+\label{tab:cloud_pattern_ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Controlled Emulation Arm} & \textbf{Cloud Paradigm Isolated (Zero-Leakage)} & \textbf{Clean EX \%} & \textbf{95\% CI} & \textbf{Residual 90.3\%} & \textbf{SFR} & \textbf{Uncached p50} & \textbf{Holm $p$} \\
+& & & & \textbf{Cluster Closure} & \textbf{(\%)} & \textbf{(s)} & \textbf{vs.\ \texttt{B0+}(T)} \\
+\midrule
+\texttt{P\_Snowflake\_SemanticYAML} & Logical YAML + LOQO/LODO verified queries & \pending{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\texttt{P\_Databricks\_GrainViews} & Grain-typed $\le 5$-table scoped views & \pending{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\texttt{P\_Google\_KnowledgeCatalog} & Catalog bounds + 3-gram + $K{=}3$ (no repair) & \pending{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\textbf{\texttt{Synthesized Argus-SQL (M4+Ctx)}} & Full cloud context + Tier~1--4 + consensus & \pending{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+% ============================================================================
+\section{Live Google Cloud Agentic Data Cloud Protocol (RQ4 \& RQ5)}
+\label{sec:cloud}
+\noindent\textbf{Epistemic Status:} \epFormal{} (Theorem~2 safety/cost guarantees) and \epStat{} (experimental protocol scoped to Google Cloud BigQuery; live runs pending).
+
+\paragraph{Platform Scope Boundary.}
+Live cloud validation in Phase~C is scoped empirically to \textbf{Google Cloud BigQuery} and the public \textbf{Conversational Analytics API} (\texttt{geminidataanalytics.\allowbreak googleapis.com})~\cite{gcp2025caapi} as an accessible, open reference testbed for an Agentic Data Cloud. Generalization to Snowflake Cortex Analyst and Databricks AI/BI Genie remains an architectural hypothesis (\epArch{}) reserved for future multi-cloud experiments.
+
+\subsection{Dual Public BigQuery Workloads}
+Phase~C evaluates two complementary clean-room public workloads inside \texttt{BigQueryReadOnlySandbox}:
+\begin{enumerate}
+  \item \textbf{Cross-Engine Parity Slice (\texttt{BIRD Mini-Dev} on BigQuery):} All $11$ public \texttt{BIRD Mini-Dev} databases materialized in BigQuery, starting with the $N=110$ stratified Clean slice (scaling to $N=498$) paired with execution-verified GoogleSQL gold queries, measuring cross-dialect transfer from SQLite to GoogleSQL.
+  \item \textbf{Enterprise Complexity \& Scan-Cost Slice (\texttt{Spider 2.0-Lite} BigQuery~\cite{lei2025spider2}):} Public BigQuery enterprise tasks ($50\text{--}100$ instances loaded via \texttt{spider2-lite.jsonl}) spanning wide, nested, and partitioned public datasets where unguarded full scans incur measurable gigabyte-to-terabyte billing costs.
+\end{enumerate}
+
+\subsection{RQ4: Four-Arm Live Complementarity Protocol}
+Table~\ref{tab:gcp_bigquery_live} defines the four-arm live BigQuery experiment isolating Google Cloud's native Agentic Data Cloud stack from the incremental lift of layering \textbf{Argus-SQL} as deterministic MCP middleware:
+\begin{itemize}
+  \item \textbf{\texttt{BQ-Raw}:} \texttt{gemini-3.7-flash} prompted solely with raw BigQuery \texttt{INFORMATION\_SCHEMA} DDL.
+  \item \textbf{\texttt{GCP-CA-Base}:} Public Conversational Analytics API (\texttt{:chat}) over raw BigQuery table references with empty catalog instructions.
+  \item \textbf{\texttt{GCP-CA-Catalog}:} Conversational Analytics API enriched with Knowledge Catalog descriptions, \texttt{MIN..MAX} bounds, and verified query context.
+  \item \textbf{\texttt{GCP-CA + Argus-MCP}:} Wraps \texttt{GCP-CA-Catalog} inside \texttt{ArgusMCPGuardrailMiddleware} (JSON-RPC~2.0), applying pre-flight read-only mutation checks, zero-token GoogleSQL algebraic repair (\texttt{SAFE\_DIVIDE}, ascending \texttt{NULLS LAST}, \texttt{DATE(ts)} wrapping), and \texttt{I13\_\allowbreak UNPARTITIONED\_\allowbreak FULL\_\allowbreak SCAN} partition-guard injection and dry-run byte-ceiling enforcement before execution.
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Phase~C live Google Cloud BigQuery complementarity protocol (RQ4; \epStat{} protocol + Theorem~2 \epFormal{} safety guarantees).}
+\label{tab:gcp_bigquery_live}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Live BigQuery Arm} & \textbf{Middleware / Context Stack} & \textbf{BIRD-BQ EX \%} & \textbf{Spider 2.0-Lite} & \textbf{SFR} & \textbf{Mutation Rate} & \textbf{Holm $p$} \\
+& & \textbf{(95\% CI)} & \textbf{BQ EX \%} & \textbf{(\%)} & \textbf{(Theorem~2)} & \textbf{vs.\ \texttt{BQ-Raw}} \\
+\midrule
+\texttt{BQ-Raw} & Raw \texttt{INFORMATION\_SCHEMA} + Gemini & \pending{} & \pendshort{} & \pendshort{} & $0.0\%$ (Sandbox) & --- \\
+\texttt{GCP-CA-Base} & Conversational Analytics API (raw tables) & \pending{} & \pendshort{} & \pendshort{} & $0.0\%$ (Sandbox) & \pendshort{} \\
+\texttt{GCP-CA-Catalog} & CA API + Knowledge Catalog + verified ctx. & \pending{} & \pendshort{} & \pendshort{} & $0.0\%$ (Sandbox) & \pendshort{} \\
+\textbf{\texttt{GCP-CA + Argus-MCP}} & CA API + Catalog + \texttt{Argus-MCP} + \texttt{I13} gate & \pending{} & \pendshort{} & \pendshort{} & $\mathbf{0.0\%}$ \textbf{(Proven)} & \pendshort{} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{RQ5: The 4D System-of-Action Pareto Frontier \& Cloud Cost Safety}
+Following Deochake and Mukhopadhyay's finding that query latency and bytes scanned are weakly coupled ($r = 0.16$)~\cite{deochake2025costaware}, a production System of Action must optimize a \textbf{four-dimensional Pareto frontier}: maximizing Execution Accuracy ($\mathrm{EX}$) while jointly minimizing (i)~true uncached p50 latency, (ii)~total unit cost per $1{,}000$ queries ($C_{1\text{k}}$), and (iii)~mean BigQuery gigabytes scanned ($\bar{B}_{\mathrm{GB}}$). Using public Vertex AI token rates ($c_{\mathrm{in}}, c_{\mathrm{out}}$ per $10^6$ tokens), Vertex AI Context Caching discount fraction $\delta_{\mathrm{cache}} \in [0, 1)$, and public BigQuery on-demand scan billing ($C_{\mathrm{TiB}} = \$6.25/\mathrm{TiB}$), total unit economics per $1{,}000$ queries are modeled transparently as
+\begin{equation}
+\begin{aligned}
+  C_{1\text{k}} = 1000 \Bigg[ &\frac{(1 - \delta_{\mathrm{cache}})\bar{T}_{\mathrm{in}} c_{\mathrm{in}} + \bar{T}_{\mathrm{out}} c_{\mathrm{out}}}{10^6} \\
+  &+ \frac{\bar{B}_{\mathrm{GB}}}{1024} \cdot C_{\mathrm{TiB}} \Bigg].
+\end{aligned}
+  \label{eq:cost_1k}
+\end{equation}
+Phase~C computes exact 4D non-dominated sorting across all arms, tests latency--bytes coupling via Spearman's rank correlation $\rho(\text{latency}, \text{bytes})$, and applies paired Wilcoxon signed-rank tests on $\bar{B}_{\mathrm{GB}}$, uncached latency, and $C_{1\text{k}}$ with versus without \texttt{I13\_\allowbreak UNPARTITIONED\_\allowbreak FULL\_\allowbreak SCAN} (Table~\ref{tab:pareto_cost_frontier}).
+
+\begin{table*}[t]
+\centering
+\small
+\caption{Phase~C four-dimensional System-of-Action Pareto frontier protocol (RQ5; \epStat{} protocol + Theorem~2 hard ceiling $\le B_{\max}$).}
+\label{tab:pareto_cost_frontier}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{System / Cloud Arm} & \textbf{Clean} & \textbf{Uncached p50 /} & \textbf{Mean} & \textbf{Cache} & \textbf{Mean / p95} & \textbf{Total Cost} & \textbf{4D Pareto} \\
+& \textbf{EX \%} & \textbf{p95 Lat.\ (s)} & \textbf{Tokens} & \textbf{Savings} & \textbf{GB Scanned} & \textbf{(USD / 1k q)} & \textbf{Optimal?} \\
+\midrule
+\texttt{BQ-Raw} & \pendshort{} & \pendshort{} & \pendshort{} & $0\%$ & \pendshort{} & \pendshort{} & \pendshort{} \\
+\texttt{GCP-CA-Base} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\texttt{GCP-CA-Catalog} (No Cache) & \pendshort{} & \pendshort{} & \pendshort{} & $0\%$ & \pendshort{} & \pendshort{} & \pendshort{} \\
+\texttt{GCP-CA-Catalog} (Context Cache) & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} \\
+\textbf{\texttt{GCP-CA + Argus-MCP} (\texttt{I13} Active)} & \pendshort{} & \pendshort{} & \pendshort{} & \pendshort{} & \textbf{$\le B_{\max}$ (Thm.\ 2)} & \pendshort{} & \pendshort{} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+% ============================================================================
+\section{Threats to Validity, Honest Limitations \& Future Work}
+\label{sec:limitations}
+\noindent\textbf{Epistemic Status:} \epArch{}.
+
+\paragraph{Platform Scope Boundary.}
+Our live cloud complementarity protocol (\S\ref{sec:cloud}) runs exclusively on Google Cloud BigQuery and the public Conversational Analytics API. While Phase~B emulates Snowflake Semantic YAML and Databricks grain-scoped views under zero-leakage controls on a matched backbone, live head-to-head execution on commercial Snowflake and Databricks deployments remains future work.
+
+\paragraph{Single-Backbone Sensitivity \& Reasoning Confound.}
+All completed Phase~II live results use \texttt{gemini-3.7-flash}, and the completed Gen~3 bundle ran \texttt{B0}/\texttt{B0+} with \texttt{thinkingBudget=0} versus $\ge 2048$ for \texttt{B1}--\texttt{Argus}. Closing this confound requires our pending \texttt{B0+\_EnrichedMDDL\_Think} arm, and establishing cross-family generality requires stratified sensitivity runs on an additional frontier or open-weight model family.
+
+\paragraph{Statistical Power \& Multiple Comparisons.}
+At $N=498$, $1\text{--}2$ percentage-point spreads among strong $K=3$ systems (\texttt{B3} $72.1\%$ vs.\ \texttt{Argus-SQL} $73.1\%$, $p=0.227$) are statistically underpowered, and nominal $p < 0.05$ edges against \texttt{B1} and \texttt{B2} do not survive 6-way Holm--Bonferroni correction. Reporting exact adjusted $p$-values prevents overstating small benchmark margins and clarifies why tackling the $90.3\%$ semantic ceiling matters far more than micro-tuning SQLite syntax heuristics.
+
+\paragraph{Under-Specified Intent vs.\ Silent Selection.}
+When a natural language question is genuinely ambiguous across multiple enterprise KPIs (\emph{e.g.}, \emph{``top performing regions''} across revenue, margin, and retention), silently executing any consensus cluster is unsafe for a System of Action. Extending \texttt{HierarchicalHybridArbiter} with entropy-triggered clarifying questions whenever top-ranked clusters diverge without invariant violations is a high-priority direction.
+
+\paragraph{Deferred Full Spoken Modality.}
+Full $N=498$ spoken \texttt{Voice-BIRD} evaluation is deferred to Phase~III to maintain a tight Clean enterprise focus. The Stage~1 canonicalizer remains modular and ready without architectural rework, and our completed $N=110$ stratified spoken slice is documented with full cache-latency caveats in Appendix~\ref{app:voice}.
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+Transitioning enterprise NL2SQL from human-inspected \emph{Systems of Intelligence} to autonomous \emph{Systems of Action} requires confronting two uncomfortable empirical truths uncovered across four generations of \textbf{Argus-SQL}. First, our Phase~I failure autopsy ($N=77$, $45.45\% \to 66.23\%$ Strict EX) proved that heavy upfront logical planners and reactive compiler-error retry loops induce catastrophic latency ($171.3$\,s) and cascading hallucinations, whereas content-aware profiling and deterministic execution guardrails drive durable gains. Second, our controlled, backbone-matched evaluation over the full Clean \texttt{BIRD Mini-Dev} benchmark ($N=498$, \texttt{gemini-3.7-flash}) proved both that \textbf{Argus-SQL} achieves the highest Clean EX ($73.1\%$, $72.3$ R-VES; $p = 1.17 \times 10^{-4}$ vs.\ Raw DDL, Holm $p = 7.01 \times 10^{-4}$) \emph{and} that $89.8\%$--$99.3\%$ of all live errors are silent non-empty mismatches---with $121/134$ ($90.3\%$) of \textbf{Argus-SQL}'s residual errors stemming from unflagged business-logic drift beyond the reach of raw DDL.
+
+By pairing mathematically proven verification guarantees (\textbf{Theorem~1}: Lexicographic Invariant-Weighted Consensus Dominance; \textbf{Theorem~2}: Deterministic Read-Only Mutation Interception and BigQuery \texttt{dry\_run} Scan-Cost Ceiling via \texttt{I13\_\allowbreak UNPARTITIONED\_\allowbreak FULL\_\allowbreak SCAN}) with composable MCP middleware (\texttt{Argus-MCP}), \textbf{Argus-SQL} charts a principled path for combining commercial Agentic Data Cloud business semantics with formally verifiable, low-latency deterministic execution safety.
+
+% ============================================================================
+\appendix
+\section{Preliminary Conversational / Voice-BIRD Extensibility Note (\texorpdfstring{$N=110$}{N=110})}
+\label{app:voice}
+\noindent\textbf{Epistemic Status:} \epStat{} (completed $N=110$ stratified Clean + spoken \texttt{Voice-BIRD} slice from bundle \texttt{c196f5e}, \texttt{gemini-3.7-flash}; full $N=498$ Voice deferred to Phase~III).
 
 \input{tables/bird_live.tex}
 
-\subsection{Live Public BIRD Mini-Dev Evaluation}
-Table~\ref{tab:bird_live} reports live multi-database evaluation over the official 11-database public \texttt{BIRD Mini-Dev} SQLite benchmark using \texttt{gemini-3.7-flash} via SHA-256-verified split-environment telemetry bundles ($N=110$ difficulty-stratified Clean tasks and $N=110$ paired \texttt{Voice-BIRD} utterances across $10$ tasks per database—$37$ \textsc{Simple}, $37$ \textsc{Moderate}, and $36$ \textsc{Challenging}, totaling $1{,}540$ end-to-end pipeline evaluations across the 7-system controlled operator ladder in bundle \texttt{c196f5e}). First, on our $N=22$ stratified verification slice, activating relational invariants I8--I10 (\texttt{LEFT\_\allowbreak JOIN\_\allowbreak FILTERED\_\allowbreak RATIO}, \texttt{NON\_\allowbreak KEY\_\allowbreak ENTITY\_\allowbreak GROUPING}, and \texttt{BOOLEAN\_\allowbreak AVG\_\allowbreak FOR\_\allowbreak COUNT}) alongside $100\%$ selected-table column retention doubled \textsc{Challenging} EX ($28.6\% \to 57.1\%$) and lifted overall Clean and Voice EX from $63.6\%$ to $72.7\%$. Scaling to the 11-database $N=110$ benchmark with multi-sentence ASR alignment, cardinality-hierarchy disambiguation, repair-deduplicated cluster scoring, and invariants I11--I12 active (Table~\ref{tab:bird_live}), \textbf{Argus-SQL} ranks \textbf{\#1 of 7 on spoken \texttt{Voice-BIRD}}—achieving \textbf{$77.3\%$ Voice EX} ($85/110$, \textbf{$78.0$ Voice R-VES}, \textbf{$360.3$\,ms Voice p50 latency} vs.\ $7{,}259.7$\,ms for Value-Grounded Majority Vote and $9{,}549.6$\,ms for Execution-Preview LLM Judge, $+1.8$ EX points above Clean with \textbf{zero Clean-to-Voice degradation}, and $11{,}898$ mean Voice tokens) versus Value-Grounded Majority Vote ($74.5\%$; five Argus wins vs.\ two losses), Metadata-Enriched DDL ($73.6\%$; six Argus wins vs.\ two losses), Execution-Preview LLM Judge ($72.7\%$; five Argus wins vs.\ zero losses, $p = 0.0625$), Lexical-Pruning CoT and Execution-Guided Refiner ($70.9\%$; significant Voice gain, exact McNemar $p = 0.039$), and Raw DDL ($69.1\%$; significant Voice gain, exact McNemar $p = 0.022$). The ladder also isolates the profiler: metadata comments alone lift Raw DDL to Metadata-Enriched DDL by $+1.8$ Clean / $+4.5$ Voice EX points. On Clean text, \textbf{Argus-SQL} ($75.5\%$ EX, $83/110$, \textbf{$76.8$ Clean R-VES}) trails Value-Grounded Majority Vote ($77.3\%$, $85/110$; $p = 0.688$) and Execution-Preview LLM Judge ($76.4\%$, $84/110$; two Argus wins on QIDs~533 and 744 vs.\ three losses on QIDs~24, 371, and 557; $p = 1.000$), with no Clean pairwise gap reaching significance at $N=110$ (exact McNemar $p \geq 0.227$). Against Value-Grounded Majority Vote, Argus-SQL wins QIDs~533 and 159 via I11 \texttt{TIMESTAMP\_\allowbreak BARE\_\allowbreak DATE\_\allowbreak COMPARISON} repair and \texttt{PROJECTION\_\allowbreak ARITY\_\allowbreak DRIFT} wildcard escalation, while losing four queries: on QID~24 \texttt{satscores.sname} outvoted \texttt{frpm."School Name"} 2-to-1; on QIDs~371 and 416 \texttt{LEFT JOIN} + \texttt{COUNT(DISTINCT)} ratios over \texttt{foreign\_data} diverged from BIRD's \texttt{INNER JOIN} row-level denominator; and on QID~557 a nullable foreign-key \texttt{posts LEFT JOIN users} query retained unmatched rows in the denominator—motivating zero-token \texttt{LEFT JOIN} ratio repair alongside abbreviated surrogate-name penalties.
+Although the main manuscript prioritizes Clean enterprise NL2SQL, \textbf{Argus-SQL}'s Stage~1 intent canonicalizer ($\mathcal{C}_{\text{int}}$) and deterministic \texttt{Voice-BIRD} ASR perturbation harness (injecting spoken fillers, stutters, spoken cardinals, lowercase multi-sentence drift, and colloquial shorthands) remain modular and pluggable via CLI flags. Table~\ref{tab:bird_live} reports our completed stratified $N=110$ live slice ($10$ tasks per database across all $11$ \texttt{BIRD Mini-Dev} databases: $37$ \textsc{Simple}, $37$ \textsc{Moderate}, $36$ \textsc{Challenging}; $1{,}540$ total pipeline runs across $7$ systems $\times$ $220$ Clean/Voice queries).
 
-\section{Discussion, Limitations \& Future Work}
+On spoken \texttt{Voice-BIRD}, \textbf{Argus-SQL} ranked \textbf{\#1 of 7 systems} at \textbf{$77.3\%$ Voice EX ($85/110$, $78.0$ Voice R-VES)}, exhibiting zero Clean-to-Voice degradation ($+1.8$ points above its $75.5\%$ Clean EX on the same $110$ tasks) and achieving statistically significant Voice gains over Raw DDL ($69.1\%$, exact McNemar $p = 0.022$) as well as Lexical-Pruning CoT and Execution-Guided Refiner ($70.9\%$, $p = 0.039$), while outperforming Execution-Preview LLM Judge ($72.7\%$, $5{:}0$ wins, $p = 0.0625$), Metadata-Enriched DDL ($73.6\%$), and Value-Grounded Majority Vote ($74.5\%$). On Clean text at $N=110$, no pairwise gap among top systems reached significance ($p \ge 0.227$).
 
-\paragraph{Scaling from SQLite to Terabyte Warehouses.}
-While BIRD-SQL standardizes on SQLite, deploying \textbf{Argus-SQL} over multi-terabyte cloud analytical engines introduces partition-pruning and scan-cost constraints. Our read-only execution sandbox and R-VES evaluator naturally generalize to \texttt{EXPLAIN} dry-run cost estimation: before executing $K=3$ candidate queries over billion-row fact tables, candidates missing partition-column predicates can be penalized as a thirteenth semantic invariant (\texttt{UNPARTITIONED\_FULL\_SCAN}).
-
-\paragraph{Limitations.}
-First, our deterministic intent canonicalizer handles lexical ASR disfluencies and common abbreviations but cannot resolve phonetic homophones of rare proper nouns without acoustic N-best hypotheses from the speech recognizer. Second, when a user's spoken query is genuinely underspecified (\emph{e.g.}, \emph{``show me top performers''} on a schema containing five distinct performance metrics), silent SQL selection is inferior to asking a brief clarifying voice question—motivating entropy-triggered interactive disambiguation over our equivalence clusters $\mathcal{C}_r$.
-
-\section{Conclusion}
-
-By systematically dissecting how existing NL2SQL paradigms fail across clean and spoken relational queries, we demonstrated that high accuracy need not require brute-force $20$-sample ensembles. \textbf{Argus-SQL} establishes a principled accuracy--latency sweet spot—uniting voice canonicalization, FK-discounted Steiner schema linking, character 3-gram value grounding, adaptive batch synthesis, and zero-token algebraic dialect verification—offering a clean, extensible foundation for the next generation of voice-driven data interfaces.
+\paragraph{Transparency Caveats.}
+Two limitations govern Table~\ref{tab:bird_live}: (1)~full $N=498$ spoken \texttt{Voice-BIRD} execution was paused after completing \texttt{B0}--\texttt{B1} ($N=498$) and partial \texttt{B2} ($N=55$) when we scoped the primary manuscript to Clean Dev, so full-split spoken validation awaits Phase~III; and (2)~in the preliminary $N=110$ bundle, \textbf{Argus-SQL}'s observed Voice wall-clock p50 ($360.3$\,ms) was heavily compressed by in-memory SHA-256 prompt-cache hits whenever Stage~1 canonicalized a spoken utterance into the exact Clean prompt already cached in the same process. That measurement artifact directly motivated Step~0's separation of \texttt{uncached\_llm\_latency\_ms}, \texttt{local\_middleware\_ms}, and \texttt{cache\_hit\_count} across all pending Phase~A--C runs.
 
 {\small
 \let\oldthebibliography\thebibliography

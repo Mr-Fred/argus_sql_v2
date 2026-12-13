@@ -49,6 +49,9 @@ class LLMCompletionResponse:
     from_cache: True when served from the SHA-256 prompt deduplication cache.
     cached_prompt_tokens: Underlying prompt tokens when `from_cache=True`.
     cached_completion_tokens: Underlying completion tokens when `from_cache=True`.
+    uncached_latency_ms: True uncached LLM call duration in milliseconds
+      (replayed from the originating call when `from_cache=True` so cross-system
+      prompt caching never distorts standalone latency measurements).
   """
 
   request_id: str
@@ -59,6 +62,7 @@ class LLMCompletionResponse:
   from_cache: bool = False
   cached_prompt_tokens: int = 0
   cached_completion_tokens: int = 0
+  uncached_latency_ms: float = 0.0
 
   @property
   def effective_prompt_tokens(self) -> int:
@@ -81,6 +85,12 @@ class LLMCompletionResponse:
     """Returns total standalone prompt + completion tokens for a candidate."""
     # Combine effective input and output tokens for standalone baseline metrics.
     return self.effective_prompt_tokens + self.effective_completion_tokens
+
+  @property
+  def effective_latency_ms(self) -> float:
+    """Returns non-negative standalone uncached LLM latency in milliseconds."""
+    # Preserve original uncached call latency across SHA-256 deduplication hits.
+    return round(max(0.0, float(self.uncached_latency_ms)), 3)
 
 
 # Server-side Vertex AI CachedContent metadata handle scoped to one `db_id`.

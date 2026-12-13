@@ -401,8 +401,8 @@ class VertexGeminiBatchClient:
         adc_file=adc_file,
         token_supplier=token_supplier,
     )
-    # In-memory SHA-256 prompt cache and synchronization primitives for batching.
-    self._cache: dict[str, tuple[str, int, int]] = {}
+    # In-memory SHA-256 prompt cache storing `(raw, p_tok, c_tok, call_ms)`.
+    self._cache: dict[str, tuple[str, int, int, float]] = {}
     self._cache_lock = threading.Lock()
     self._inflight_sem = threading.Semaphore(self.max_concurrency)
 
@@ -480,8 +480,9 @@ class VertexGeminiBatchClient:
   def _send_single_request(
       self,
       req: LLMCompletionRequest,
-  ) -> tuple[str, int, int]:
+  ) -> tuple[str, int, int, float]:
     """Serializes one request and executes it with bounded transient retries."""
+    call_start_ns = time.perf_counter_ns()
     # Build unclamped R3/R1 `GenerateContentRequest` payload dictionary.
     body_dict = build_vertex_generate_payload(
         req,
@@ -497,7 +498,12 @@ class VertexGeminiBatchClient:
     for attempt in range(self._max_retries):
       try:
         resp_json = self._post_generate_once(payload_bytes, bearer_token)
-        return extract_gemini_completion_triple(resp_json, len(req.user_prompt))
+        raw_out, p_tok, c_tok = extract_gemini_completion_triple(
+            resp_json, len(req.user_prompt)
+        )
+        # Capture true end-to-end uncached HTTPS call latency for cache replays.
+        call_ms = round((time.perf_counter_ns() - call_start_ns) / 1_000_000.0, 3)
+        return (raw_out, p_tok, c_tok, call_ms)
       except urllib.error.HTTPError as err:
         last_err = err
         if err.code == 401 and not refreshed_on_401 and attempt + 1 < self._max_retries:
@@ -585,14 +591,14 @@ class VertexGeminiBatchClient:
       with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(self._send_single_request, unique_reqs))
       with self._cache_lock:
-        for digest, triple in zip(unique_hashes, results, strict=True):
-          self._cache[digest] = triple
+        for digest, quad in zip(unique_hashes, results, strict=True):
+          self._cache[digest] = quad
 
     # Reconstruct ordered responses aligned 1-to-1 with caller input sequence.
     responses: list[LLMCompletionResponse] = []
     with self._cache_lock:
       for req, digest in zip(requests, req_hashes, strict=True):
-        raw_text, p_tok, c_tok = self._cache[digest]
+        raw_text, p_tok, c_tok, call_ms = self._cache[digest]
         is_hit = digest in cached_hits
         responses.append(
             LLMCompletionResponse(
@@ -604,6 +610,7 @@ class VertexGeminiBatchClient:
                 from_cache=is_hit,
                 cached_prompt_tokens=p_tok if is_hit else 0,
                 cached_completion_tokens=c_tok if is_hit else 0,
+                uncached_latency_ms=call_ms,
             )
         )
     return tuple(responses)

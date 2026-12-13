@@ -8,6 +8,7 @@ paths, or secret API credentials ever enter the repository.
 from collections.abc import Sequence
 import getpass
 import logging
+import os
 import pathlib
 import re
 import subprocess
@@ -374,6 +375,29 @@ def iter_scannable_repo_files(repo_root: pathlib.Path) -> tuple[pathlib.Path, ..
   return tuple(discovered)
 
 
+def build_isolated_git_env() -> dict[str, str]:
+  """Returns a subprocess environment stripped of outer Git repo overrides.
+
+  Stripping `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, and related override
+  variables guarantees `git -C <repo>` or `git init <dir>` targets only its
+  intended repository even when run inside a parent Git hook or worktree.
+
+  Returns:
+    Sanitized copy of `os.environ` safe for scoped Git subprocesses.
+  """
+  # Strip repository-routing Git variables so `-C <path>` and `init` stay scoped.
+  git_override_keys = {
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+      "GIT_INDEX_FILE",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_COMMON_DIR",
+      "GIT_PREFIX",
+  }
+  return {k: v for k, v in os.environ.items() if k not in git_override_keys}
+
+
 def verify_git_author_identity(repo_root: pathlib.Path) -> tuple[LeakFinding, ...]:
   """Verifies that local Git user.name and user.email pass clean-room rules.
 
@@ -387,6 +411,7 @@ def verify_git_author_identity(repo_root: pathlib.Path) -> tuple[LeakFinding, ..
     GuardrailError: If invoking `git config` fails unexpectedly.
   """
   resolved_root = repo_root.resolve()
+  git_env = build_isolated_git_env()
   findings: list[LeakFinding] = []
   # Query local repo-scoped Git config so global corporate configs cannot sneak in.
   for key in ("user.name", "user.email"):
@@ -395,6 +420,7 @@ def verify_git_author_identity(repo_root: pathlib.Path) -> tuple[LeakFinding, ..
           ["git", "-C", str(resolved_root), "config", "--local", "--get", key],
           capture_output=True,
           text=True,
+          env=git_env,
           check=False,
       )
     except OSError as err:

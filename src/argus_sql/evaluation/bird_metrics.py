@@ -16,6 +16,10 @@ from argus_sql.contracts.types import PipelinePrediction
 from argus_sql.contracts.types import QueryDifficulty
 from argus_sql.evaluation.exceptions import EvaluationError
 from argus_sql.evaluation.feedback_bundle import sanitize_diagnostic_text
+from argus_sql.evaluation.stats_rigor import adjust_p_values_holm_bonferroni
+from argus_sql.evaluation.stats_rigor import compute_spearman_rank_correlation
+from argus_sql.evaluation.stats_rigor import compute_wilcoxon_signed_rank_p_value
+from argus_sql.evaluation.stats_rigor import compute_wilson_ci_95
 from argus_sql.evaluation.types import SystemEvalSummary
 from argus_sql.evaluation.types import TaskEvalRecord
 from argus_sql.sandbox.sqlite_sandbox import SQLiteReadOnlySandbox
@@ -248,6 +252,55 @@ def evaluate_prediction(
         True, gold_out.execution_time_ms, pred_out.execution_time_ms
     )
 
+  # Evaluate raw initial LLM candidates (prior to any repair) for Oracle@K and
+  # Oracle-Escape attribution without redundant SQLite scans.
+  if prediction.raw_candidate_sqls and gold_out.succeeded:
+    raw_oracle_hit = False
+    # Map already-executed verified candidate SQLs to their sandbox outcomes.
+    verified_out_by_norm: dict[str, ExecutionOutcome] = {
+        normalize_sql_for_dedup(vc.candidate.sql): vc.outcome
+        for vc in prediction.verified_candidates
+    }
+    norm_final_sql = normalize_sql_for_dedup(prediction.final_sql)
+    pending_raw_sqls: list[str] = []
+    seen_raw_norms: set[str] = set()
+    for raw_sql in prediction.raw_candidate_sqls:
+      norm_raw = normalize_sql_for_dedup(raw_sql)
+      if norm_raw in seen_raw_norms:
+        continue
+      seen_raw_norms.add(norm_raw)
+      # Fast path: reuse final outcome when a raw candidate matches final_sql.
+      if norm_raw == norm_final_sql:
+        if ex_ok:
+          raw_oracle_hit = True
+          break
+        continue
+      existing_out = verified_out_by_norm.get(norm_raw)
+      if existing_out is not None:
+        if existing_out.succeeded and _rows_match_bird_ex(
+            existing_out.rows, gold_out.rows, preserve_row_order=order_sensitive
+        ):
+          raw_oracle_hit = True
+          break
+      elif raw_sql.strip():
+        pending_raw_sqls.append(raw_sql)
+    # Batch-execute any raw candidates overwritten in-place by algebraic repair.
+    if not raw_oracle_hit and pending_raw_sqls:
+      raw_outs = sandbox.execute_batch(db_path, pending_raw_sqls)
+      for r_out in raw_outs:
+        if r_out.succeeded and _rows_match_bird_ex(
+            r_out.rows, gold_out.rows, preserve_row_order=order_sensitive
+        ):
+          raw_oracle_hit = True
+          break
+  else:
+    # Manual unit-test stubs omitting `raw_candidate_sqls` default cleanly.
+    raw_oracle_hit = ex_ok
+
+  # Oracle-Escape captures tasks solved despite 0/K raw candidates matching gold.
+  oracle_escape = bool(ex_ok and not raw_oracle_hit)
+  zero_token_escape = bool(oracle_escape and not prediction.llm_repair_invoked)
+
   # Extract candidate provenance and triggered invariants for offline triage.
   inv_codes = sorted({
       issue.code
@@ -286,6 +339,13 @@ def evaluate_prediction(
       selected_strategy=sanitize_diagnostic_text(
           winning_strategy, 80, single_line=True
       ),
+      uncached_llm_latency_ms=prediction.uncached_llm_latency_ms,
+      local_middleware_ms=prediction.local_middleware_ms,
+      cache_hit_count=prediction.cache_hit_count,
+      raw_oracle_hit=raw_oracle_hit,
+      oracle_escape=oracle_escape,
+      zero_token_oracle_escape=zero_token_escape,
+      llm_repair_invoked=prediction.llm_repair_invoked,
   )
 
 
@@ -331,24 +391,43 @@ def summarize_system_records(
         failure_counts=(),
     )
 
-  # Compute p50 median and p95 tail latencies across all evaluated tasks.
+  # Compute p50 median and p95 tail latencies across observed & uncached timings.
   latencies = sorted(r.latency_ms for r in records)
   p50 = statistics.median(latencies)
   p95_idx = min(len(latencies) - 1, int(0.95 * len(latencies)))
   p95 = latencies[p95_idx]
 
+  uncached_lats = sorted(r.uncached_total_ms for r in records)
+  unc_p50 = statistics.median(uncached_lats)
+  unc_p95 = uncached_lats[p95_idx]
+  mw_p50 = statistics.median(r.local_middleware_ms for r in records)
+  cache_hit_tasks = sum(1 for r in records if r.cache_hit_count > 0)
+  cache_hit_rate = round(100.0 * cache_hit_tasks / len(records), 2)
+
   # Scale R-VES to 0..100 scale matching official BIRD leaderboard convention.
   mean_r_ves = 100.0 * statistics.fmean(r.r_ves_score for r in records)
   mean_toks = statistics.fmean(r.total_tokens for r in records)
 
-  # Tally root-cause failure categories to expose systematic error shifts.
+  # Tally root-cause failure categories, Silent Failure Rate, & Oracle-Escape.
   counts: dict[str, int] = {}
   for rec in records:
     counts[rec.failure_category] = counts.get(rec.failure_category, 0) + 1
 
+  total = len(records)
+  hits = sum(1 for r in records if r.ex_correct)
+  failed_count = total - hits
+  ci_low, ci_high = compute_wilson_ci_95(hits, total)
+  silent_count = counts.get("SILENT_SEMANTIC_OR_FORMULA_ERROR", 0)
+  sfr_pct = round(100.0 * silent_count / failed_count, 2) if failed_count > 0 else 0.0
+  silent_overall_pct = round(100.0 * silent_count / total, 2)
+  raw_oracle_hits = sum(1 for r in records if r.raw_oracle_hit)
+  raw_oracle_ex = round(100.0 * raw_oracle_hits / total, 2)
+  escape_count = sum(1 for r in records if r.oracle_escape)
+  zero_tok_escapes = sum(1 for r in records if r.zero_token_oracle_escape)
+
   return SystemEvalSummary(
       system_name=system_name,
-      total_tasks=len(records),
+      total_tasks=total,
       ex_overall=_tier_ex_pct(records, None),
       ex_simple=_tier_ex_pct(records, QueryDifficulty.SIMPLE),
       ex_moderate=_tier_ex_pct(records, QueryDifficulty.MODERATE),
@@ -358,4 +437,29 @@ def summarize_system_records(
       p95_latency_ms=round(p95, 3),
       mean_tokens=round(mean_toks, 1),
       failure_counts=tuple(sorted(counts.items())),
+      ex_ci95_low=ci_low,
+      ex_ci95_high=ci_high,
+      silent_failure_count=silent_count,
+      silent_failure_rate_pct=sfr_pct,
+      silent_error_rate_pct=silent_overall_pct,
+      raw_oracle_ex=raw_oracle_ex,
+      oracle_escape_count=escape_count,
+      zero_token_escape_count=zero_tok_escapes,
+      median_uncached_latency_ms=round(unc_p50, 3),
+      p95_uncached_latency_ms=round(unc_p95, 3),
+      median_middleware_ms=round(mw_p50, 3),
+      cache_hit_rate_pct=cache_hit_rate,
   )
+
+
+# Re-export statistical rigor primitives for convenient single-module imports.
+__all__ = [
+    "adjust_p_values_holm_bonferroni",
+    "compute_mcnemar_p_value",
+    "compute_piecewise_r_ves",
+    "compute_spearman_rank_correlation",
+    "compute_wilcoxon_signed_rank_p_value",
+    "compute_wilson_ci_95",
+    "evaluate_prediction",
+    "summarize_system_records",
+]

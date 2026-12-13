@@ -233,6 +233,20 @@ class LiveRunCheckpointer:
             selected_strategy=sanitize_diagnostic_text(
                 str(obj.get("selected_strategy", "")), 80, single_line=True
             ),
+            # Reload Step 0 rigor telemetry with safe defaults for legacy JSONL.
+            uncached_llm_latency_ms=float(
+                obj.get("uncached_llm_latency_ms", 0.0)
+            ),
+            local_middleware_ms=float(obj.get("local_middleware_ms", 0.0)),
+            cache_hit_count=int(obj.get("cache_hit_count", 0)),
+            raw_oracle_hit=bool(
+                obj.get("raw_oracle_hit", bool(obj["ex_correct"]))
+            ),
+            oracle_escape=bool(obj.get("oracle_escape", False)),
+            zero_token_oracle_escape=bool(
+                obj.get("zero_token_oracle_escape", False)
+            ),
+            llm_repair_invoked=bool(obj.get("llm_repair_invoked", False)),
         )
         # Index by `(suite_name, system_name, question_id)` for O(1) lookup.
         self._cache[(suite_name, system_name, rec.question_id)] = rec
@@ -296,6 +310,13 @@ class LiveRunCheckpointer:
         "selected_strategy": sanitize_diagnostic_text(
             rec.selected_strategy, 80, single_line=True
         ),
+        "uncached_llm_latency_ms": rec.uncached_llm_latency_ms,
+        "local_middleware_ms": rec.local_middleware_ms,
+        "cache_hit_count": rec.cache_hit_count,
+        "raw_oracle_hit": rec.raw_oracle_hit,
+        "oracle_escape": rec.oracle_escape,
+        "zero_token_oracle_escape": rec.zero_token_oracle_escape,
+        "llm_repair_invoked": rec.llm_repair_invoked,
     }
     # Serialize canonical single-line JSON record for atomic append.
     line = json.dumps(payload, sort_keys=True) + "\n"

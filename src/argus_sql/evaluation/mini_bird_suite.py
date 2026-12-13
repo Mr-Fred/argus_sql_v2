@@ -22,9 +22,12 @@ from argus_sql.evaluation.mini_bird_tasks import build_voice_bird_tasks
 from argus_sql.evaluation.types import BenchmarkSuiteReport
 from argus_sql.evaluation.types import SystemEvalSummary
 from argus_sql.evaluation.types import TaskEvalRecord
+from argus_sql.linking.hybrid_grain_linker import HybridGrainLinker
 from argus_sql.linking.value_retriever import CellValueRetriever
+from argus_sql.metadata.catalog_manager import EnterpriseCatalogManager
 from argus_sql.pipelines.argus_pipeline import ArgusSQLPipeline
 from argus_sql.pipelines.baseline_pipelines import EnrichedMDDLPipeline
+from argus_sql.pipelines.baseline_pipelines import EnrichedMDDLThinkPipeline
 from argus_sql.pipelines.baseline_pipelines import ExecRefinerPipeline
 from argus_sql.pipelines.baseline_pipelines import LLMJudgePipeline
 from argus_sql.pipelines.baseline_pipelines import LexicalCoTPipeline
@@ -32,7 +35,9 @@ from argus_sql.pipelines.baseline_pipelines import RawDDLPipeline
 from argus_sql.pipelines.baseline_pipelines import ValueMajorityVotePipeline
 from argus_sql.pipelines.types import ArgusAblationConfig
 from argus_sql.pipelines.types import NL2SQLPipeline
+from argus_sql.refinement.multi_tier_refiner import MultiTierRefinementEngine
 from argus_sql.sandbox.sqlite_sandbox import SQLiteReadOnlySandbox
+from argus_sql.verification.hybrid_arbiter import HierarchicalHybridArbiter
 
 
 def build_main_systems(
@@ -40,7 +45,7 @@ def build_main_systems(
     sandbox: SQLiteReadOnlySandbox,
     intent_llm: BatchLLMPort | None = None,
 ) -> tuple[NL2SQLPipeline, ...]:
-  """Constructs B0, B0+, B1, B2, B3, B4, and full Argus-SQL operator pipelines.
+  """Constructs B0, B0+, B0+_Think, B1..B4, and full Argus-SQL pipelines.
 
   Args:
     llm: BatchLLMPort completion adapter shared across all systems.
@@ -48,12 +53,13 @@ def build_main_systems(
     intent_llm: Optional fast `flash-lite` Stage 1 intent extraction adapter.
 
   Returns:
-    Seven-element tuple of progressive controlled operator NL2SQL pipelines.
+    Eight-element tuple of progressive controlled operator NL2SQL pipelines.
   """
   # Order B4 immediately after B3 so B4 reuses B3's SHA-256 cached K=3 prompts.
   return (
       RawDDLPipeline(llm, sandbox),
       EnrichedMDDLPipeline(llm, sandbox),
+      EnrichedMDDLThinkPipeline(llm, sandbox),
       LexicalCoTPipeline(llm, sandbox),
       ExecRefinerPipeline(llm, sandbox),
       ValueMajorityVotePipeline(llm, sandbox),
@@ -64,6 +70,131 @@ def build_main_systems(
           ArgusAblationConfig(system_name="Argus-SQL"),
           intent_llm=intent_llm,
       ),
+  )
+
+
+def build_synthesized_argus_system(
+    llm: BatchLLMPort,
+    sandbox: SQLiteReadOnlySandbox,
+    schemas: dict[str, DatabaseSchema] | None = None,
+    sqlite_paths: dict[str, pathlib.Path] | None = None,
+    system_name: str = "Synthesized Argus-SQL",
+    intent_llm: BatchLLMPort | None = None,
+    judge_llm: BatchLLMPort | None = None,
+) -> ArgusSQLPipeline:
+  """Constructs the synthesized Argus-SQL pipeline with all 4 enterprise domain ports.
+
+  Wires:
+  1. `EnterpriseCatalogManager`: Character 3-Gram cell indexing, domain ranges, descriptions.
+  2. `HybridGrainLinker`: BRIDGE anchor literal grounding + GrainSQL 4-tier Steiner linking.
+  3. `HierarchicalHybridArbiter`: Invariant consensus + grain compatibility + preview.
+  4. `MultiTierRefinementEngine`: Algebraic repair + profile relaxation + grain repair.
+
+  Args:
+    llm: BatchLLMPort completion adapter.
+    sandbox: Read-only SQLite execution sandbox.
+    schemas: Optional mapping of db_id -> DatabaseSchema to pre-populate catalog.
+    sqlite_paths: Optional mapping of db_id -> sqlite path to hydrate catalog.
+    system_name: Display label for the pipeline.
+    intent_llm: Optional fast intent extraction adapter.
+    judge_llm: Optional BatchLLMPort for selective preview dispute resolution.
+
+  Returns:
+    ArgusSQLPipeline configured with synthesized enterprise components.
+  """
+  # Data catalog invariant: initialize catalog and pre-hydrate offline upfront.
+  catalog = EnterpriseCatalogManager()
+  if schemas and sqlite_paths:
+    for db_id, schema in schemas.items():
+      if db_id in sqlite_paths:
+        # Skip redundant range scans when `load_bird_split` already hydrated ranges.
+        catalog.hydrate_from_sqlite(
+            db_id, sqlite_paths[db_id], schema, skip_if_hydrated=True
+        )
+
+  # Synthesized component instances following hexagonal domain boundaries.
+  linker = HybridGrainLinker()
+  # Enable selective LLM tie-breaking only when caller supplies a judge adapter.
+  arbiter = HierarchicalHybridArbiter(llm=judge_llm)
+  # Stage 4a runs deterministic zero-token tiers; Stage 4b owns bounded LLM repair.
+  refiner = MultiTierRefinementEngine(llm=None, enable_llm_repair=False)
+
+  # Wire all four synthesized enterprise ports into the unified Argus pipeline.
+  return ArgusSQLPipeline(
+      llm=llm,
+      sandbox=sandbox,
+      config=ArgusAblationConfig(system_name=system_name),
+      intent_llm=intent_llm,
+      schema_linker=linker,
+      metadata_catalog=catalog,
+      query_judge=arbiter,
+      refinement_engine=refiner,
+  )
+
+
+def build_comparative_systems(
+    llm: BatchLLMPort,
+    sandbox: SQLiteReadOnlySandbox,
+    schemas: dict[str, DatabaseSchema] | None = None,
+    sqlite_paths: dict[str, pathlib.Path] | None = None,
+    intent_llm: BatchLLMPort | None = None,
+    judge_llm: BatchLLMPort | None = None,
+) -> tuple[NL2SQLPipeline, ...]:
+  """Constructs full comparative suite: B0..B4 (+ Think), Legacy & Synthesized Argus.
+
+  Args:
+    llm: BatchLLMPort completion adapter shared across all systems.
+    sandbox: Read-only SQLite execution sandbox.
+    schemas: Optional mapping of db_id -> DatabaseSchema.
+    sqlite_paths: Optional mapping of db_id -> sqlite_path.
+    intent_llm: Optional fast intent extraction adapter.
+    judge_llm: Optional BatchLLMPort for selective preview arbitration.
+
+  Returns:
+    Nine-element tuple of comparative NL2SQL pipelines.
+  """
+  # Evaluation ordering invariant: order B0 through B4 to trace progressive complexity.
+  # Baseline B0: raw unpruned DDL without metadata comments or examples.
+  b0_pipe = RawDDLPipeline(llm, sandbox)
+  # Baseline B0+: profiler-enriched DDL with domain ranges and descriptions (Think=0).
+  b0_plus_pipe = EnrichedMDDLPipeline(llm, sandbox)
+  # Baseline B0+ Think: identical M-Schema DDL with thinkingBudget=2048 control.
+  b0_think_pipe = EnrichedMDDLThinkPipeline(llm, sandbox)
+  # Baseline B1: lexical pruning + decomposed Chain-of-Thought generation.
+  b1_pipe = LexicalCoTPipeline(llm, sandbox)
+  # Baseline B2: syntax/empty execution refiner over FK-closed DDL.
+  b2_pipe = ExecRefinerPipeline(llm, sandbox)
+  # Baseline B3: 3-gram value grounding + unweighted K=3 majority vote.
+  b3_pipe = ValueMajorityVotePipeline(llm, sandbox)
+  # Baseline B4: K=3 value-grounded pool ranked by LLM preview judge.
+  b4_pipe = LLMJudgePipeline(llm, sandbox)
+  # Legacy Argus-SQL: baseline pipeline prior to synthesized domain ports.
+  legacy_argus = ArgusSQLPipeline(
+      llm,
+      sandbox,
+      ArgusAblationConfig(system_name="Legacy Argus-SQL"),
+      intent_llm=intent_llm,
+  )
+  # Synthesized Argus-SQL: enterprise pipeline combining SOTA component winners.
+  synth_argus = build_synthesized_argus_system(
+      llm,
+      sandbox,
+      schemas=schemas,
+      sqlite_paths=sqlite_paths,
+      system_name="Synthesized Argus-SQL",
+      intent_llm=intent_llm,
+      judge_llm=judge_llm,
+  )
+  return (
+      b0_pipe,
+      b0_plus_pipe,
+      b0_think_pipe,
+      b1_pipe,
+      b2_pipe,
+      b3_pipe,
+      b4_pipe,
+      legacy_argus,
+      synth_argus,
   )
 
 
@@ -249,8 +380,10 @@ def run_benchmark_suite(
 
 __all__ = [
     "build_ablation_systems",
+    "build_comparative_systems",
     "build_main_systems",
     "build_mini_bird_clean_tasks",
+    "build_synthesized_argus_system",
     "build_voice_bird_tasks",
     "run_benchmark_suite",
 ]

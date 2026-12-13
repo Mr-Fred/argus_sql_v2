@@ -25,6 +25,7 @@ from argus_sql.linking.types import SchemaLinkerConfig
 from argus_sql.linking.value_retriever import CellValueRetriever
 from argus_sql.pipelines.prompt_templates import SQLITE_SYSTEM_PROMPT
 from argus_sql.pipelines.prompt_templates import build_strategy_request
+from argus_sql.pipelines.prompt_templates import timed_batch_complete
 from argus_sql.sandbox.sqlite_sandbox import SQLiteReadOnlySandbox
 from argus_sql.verification.consensus_arbiter import verify_and_rank_candidates
 from argus_sql.verification.sql_repairer import build_diagnostic_repair_prompt
@@ -66,7 +67,7 @@ def build_uncleaned_intent(
   )
 
 
-def sample_value_grounded_candidates(
+def sample_value_grounded_candidates_with_telemetry(
     llm: BatchLLMPort,
     sandbox: SQLiteReadOnlySandbox,
     task: NLQueryTask,
@@ -79,8 +80,11 @@ def sample_value_grounded_candidates(
     tuple[SQLCandidate, ...],
     tuple[ExecutionOutcome, ...],
     int,
+    float,
+    float,
+    int,
 ]:
-  """Samples and executes K=3 value-grounded SQL candidates shared by B3 & B4.
+  """Samples K=3 value-grounded SQLs with uncached latency & cache telemetry.
 
   Args:
     llm: BatchLLMPort completion adapter.
@@ -91,7 +95,8 @@ def sample_value_grounded_candidates(
     value_retriever: Optional pre-built 3-gram CellValueRetriever.
 
   Returns:
-    Tuple `(raw_intent, linked_schema, candidates, outcomes, logical_tokens)`.
+    Tuple `(raw_intent, linked_schema, candidates, outcomes, logical_tokens,
+    observed_llm_ms, uncached_llm_ms, cache_hits)`.
   """
   # Extract fair surface entities (multi-word proper nouns, quotes, codes).
   raw_intent = build_uncleaned_intent(
@@ -141,8 +146,10 @@ def sample_value_grounded_candidates(
           temperature=0.2,
       ),
   )
-  # Execute all three strategy prompts concurrently in one deduplicated batch.
-  resps = llm.batch_complete(batch_reqs)
+  # Execute all three strategy prompts concurrently with latency accounting.
+  resps, obs_llm_ms, uncached_llm_ms, cache_hits = timed_batch_complete(
+      llm, batch_reqs
+  )
   # Use `effective_*_tokens` so standalone token budgets stay exact on cache hits.
   cands = tuple(
       SQLCandidate(
@@ -157,6 +164,52 @@ def sample_value_grounded_candidates(
   # Execute unique SQL strings once inside the read-only SQLite sandbox.
   outcomes = sandbox.execute_batch(db_path, [c.sql for c in cands])
   logical_tokens = sum(r.logical_tokens for r in resps)
+  # Return full K=3 candidate pool paired with uncached & cache-hit telemetry.
+  return (
+      raw_intent,
+      linked,
+      cands,
+      outcomes,
+      logical_tokens,
+      obs_llm_ms,
+      uncached_llm_ms,
+      cache_hits,
+  )
+
+
+def sample_value_grounded_candidates(
+    llm: BatchLLMPort,
+    sandbox: SQLiteReadOnlySandbox,
+    task: NLQueryTask,
+    schema: DatabaseSchema,
+    db_path: pathlib.Path,
+    value_retriever: CellValueRetriever | None = None,
+) -> tuple[
+    IntentFrame,
+    LinkedSchemaContext,
+    tuple[SQLCandidate, ...],
+    tuple[ExecutionOutcome, ...],
+    int,
+]:
+  """Samples and executes K=3 value-grounded SQL candidates shared by B3 & B4.
+
+  Args:
+    llm: BatchLLMPort completion adapter.
+    sandbox: Read-only SQLite execution sandbox.
+    task: Target NLQueryTask.
+    schema: Relational DatabaseSchema.
+    db_path: Read-only SQLite database path.
+    value_retriever: Optional pre-built 3-gram CellValueRetriever.
+
+  Returns:
+    Tuple `(raw_intent, linked_schema, candidates, outcomes, logical_tokens)`.
+  """
+  # Delegate to telemetry-enabled sampler while preserving legacy 5-tuple API.
+  raw_intent, linked, cands, outcomes, logical_tokens, _, _, _ = (
+      sample_value_grounded_candidates_with_telemetry(
+          llm, sandbox, task, schema, db_path, value_retriever
+      )
+  )
   return (raw_intent, linked, cands, outcomes, logical_tokens)
 
 
@@ -226,7 +279,11 @@ class ExecRefinerPipeline:
         evidence=task.evidence,
         strategy_tag="decomposed_cot",
     )
-    resp = self._llm.batch_complete((req,))[0]
+    # Dispatch initial CoT prompt and snapshot pre-refinement SQL for Oracle@1.
+    resps, obs_llm_ms, uncached_llm_ms, cache_hits = timed_batch_complete(
+        self._llm, (req,)
+    )
+    resp = resps[0]
     total_tokens = resp.logical_tokens
     cand = SQLCandidate(
         resp.sql_text,
@@ -235,8 +292,11 @@ class ExecRefinerPipeline:
         resp.effective_prompt_tokens,
         resp.effective_completion_tokens,
     )
+    # Preserve initial pre-refinement candidate so B2 Oracle-Escape is exact.
+    raw_initial_sqls = (cand.sql,)
     outcome = self._sandbox.execute(db_path, cand.sql)
     history: list[VerifiedCandidate] = [VerifiedCandidate(cand, outcome)]
+    llm_repair_invoked = False
 
     # Execution Refiner triggers ONLY on SQLite exception or 0 rows (blind to
     # silent integer-division truncation or NULL-first ascending sort bugs).
@@ -265,7 +325,16 @@ class ExecRefinerPipeline:
           user_prompt=rep_prompt,
           strategy_tag="decomposed_cot",
       )
-      rep_resp = self._llm.batch_complete((rep_req,))[0]
+      # Dispatch bounded sequential repair and accumulate uncached latency.
+      rep_resps, rep_obs_ms, rep_unc_ms, rep_hits = timed_batch_complete(
+          self._llm, (rep_req,)
+      )
+      rep_resp = rep_resps[0]
+      obs_llm_ms += rep_obs_ms
+      uncached_llm_ms += rep_unc_ms
+      cache_hits += rep_hits
+      # Flag LLM repair invocation so Oracle-Escape separates LLM vs zero-token.
+      llm_repair_invoked = True
       total_tokens += rep_resp.logical_tokens
       # Re-execute refined SQL inside the read-only SQLite sandbox.
       cand = SQLCandidate(
@@ -278,8 +347,10 @@ class ExecRefinerPipeline:
       outcome = self._sandbox.execute(db_path, cand.sql)
       history.append(VerifiedCandidate(cand, outcome, was_repaired=True))
 
-    # Measure total multi-round wall-clock latency in milliseconds.
+    # Measure total multi-round wall-clock and uncached latency in milliseconds.
     elapsed_ms = (time.perf_counter_ns() - start_ns) / 1_000_000.0
+    local_mw_ms = round(max(0.0, elapsed_ms - obs_llm_ms), 3)
+    # Emit immutable prediction recording pre-repair SQL and LLM repair flag.
     return PipelinePrediction(
         question_id=task.question_id,
         db_id=task.db_id,
@@ -288,6 +359,11 @@ class ExecRefinerPipeline:
         latency_ms=round(elapsed_ms, 3),
         total_tokens=total_tokens,
         verified_candidates=tuple(history),
+        uncached_llm_latency_ms=round(uncached_llm_ms, 3),
+        local_middleware_ms=local_mw_ms,
+        cache_hit_count=cache_hits,
+        raw_candidate_sqls=raw_initial_sqls,
+        llm_repair_invoked=llm_repair_invoked,
     )
 
 
@@ -335,10 +411,17 @@ class ValueMajorityVotePipeline:
     """
     start_ns = time.perf_counter_ns()
     # Sample K=3 value-grounded candidates with multi-word entity spans enabled.
-    raw_intent, linked, cands, outcomes, total_tokens = (
-        sample_value_grounded_candidates(
-            self._llm, self._sandbox, task, schema, db_path, value_retriever
-        )
+    (
+        raw_intent,
+        linked,
+        cands,
+        outcomes,
+        total_tokens,
+        obs_llm_ms,
+        uncached_llm_ms,
+        cache_hits,
+    ) = sample_value_grounded_candidates_with_telemetry(
+        self._llm, self._sandbox, task, schema, db_path, value_retriever
     )
     # Unweighted self-consistency (`enable_semantic_invariants=False`,
     # `strategy_diversity_bonus=0.0`) isolates majority voting without invariants.
@@ -353,8 +436,9 @@ class ValueMajorityVotePipeline:
             strategy_diversity_bonus=0.0,
         ),
     )
-    # Record total wall-clock latency and standalone K=3 token expenditure.
+    # Record total wall-clock, uncached LLM, and local middleware latencies.
     elapsed_ms = (time.perf_counter_ns() - start_ns) / 1_000_000.0
+    local_mw_ms = round(max(0.0, elapsed_ms - obs_llm_ms), 3)
     return PipelinePrediction(
         question_id=task.question_id,
         db_id=task.db_id,
@@ -363,6 +447,11 @@ class ValueMajorityVotePipeline:
         latency_ms=round(elapsed_ms, 3),
         total_tokens=total_tokens,
         verified_candidates=all_ver,
+        uncached_llm_latency_ms=round(uncached_llm_ms, 3),
+        local_middleware_ms=local_mw_ms,
+        cache_hit_count=cache_hits,
+        raw_candidate_sqls=tuple(c.sql for c in cands),
+        llm_repair_invoked=False,
     )
 
 

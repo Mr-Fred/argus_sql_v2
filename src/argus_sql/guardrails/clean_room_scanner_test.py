@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import zlib
 
+from argus_sql.guardrails.clean_room_scanner import build_isolated_git_env
 from argus_sql.guardrails.clean_room_scanner import scan_pdf_for_leaks
 from argus_sql.guardrails.clean_room_scanner import scan_text_for_leaks
 from argus_sql.guardrails.cli import main as guardrails_cli_main
@@ -127,10 +128,13 @@ class CleanRoomScannerTest(unittest.TestCase):
     """CI git bootstrapper preserves personal email and scans audit_import."""
     with tempfile.TemporaryDirectory() as tmp_dir:
       clone_root = pathlib.Path(tmp_dir)
+      # Strip any inherited outer GIT_DIR/GIT_INDEX_FILE before initializing temp repo.
+      git_env = build_isolated_git_env()
       subprocess.run(
           ["git", "init", str(clone_root)],
           capture_output=True,
           text=True,
+          env=git_env,
           check=True,
       )
       # Populate default clean identity on a fresh CI clone and verify audit.
@@ -148,6 +152,7 @@ class CleanRoomScannerTest(unittest.TestCase):
               "user.email",
               "scholar@users.noreply.github.com",
           ],
+          env=git_env,
           check=True,
       )
       bootstrap_clean_git_config(clone_root)
@@ -155,6 +160,7 @@ class CleanRoomScannerTest(unittest.TestCase):
           ["git", "-C", str(clone_root), "config", "--local", "--get", "user.email"],
           capture_output=True,
           text=True,
+          env=git_env,
           check=True,
       )
       self.assertEqual(email_proc.stdout.strip(), "scholar@users.noreply.github.com")
@@ -234,10 +240,12 @@ class CleanRoomScannerTest(unittest.TestCase):
 
     with tempfile.TemporaryDirectory() as tmp_dir:
       repo = pathlib.Path(tmp_dir)
+      # Isolate `git init` from outer hook environment variables cleanly.
       subprocess.run(
           ["git", "init", str(repo)],
           capture_output=True,
           text=True,
+          env=build_isolated_git_env(),
           check=True,
       )
       bootstrap_clean_git_config(repo)

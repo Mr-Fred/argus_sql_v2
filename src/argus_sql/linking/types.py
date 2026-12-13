@@ -2,9 +2,55 @@
 
 from collections.abc import Sequence
 import dataclasses
+import enum
 from typing import Protocol
+from typing import runtime_checkable
 
+# Invariant: import contracts for schema representation and grounded values.
+from argus_sql.contracts.types import DatabaseSchema
 from argus_sql.contracts.types import IntentFrame
+from argus_sql.contracts.types import LinkedSchemaContext
+from argus_sql.contracts.types import ValueMatch
+
+
+# 4-tier functional column taxonomy established by GrainSQL empirical winner.
+class GrainRole(str, enum.Enum):
+  """4-tier functional column taxonomy established by GrainSQL."""
+
+  # Primary keys establishing row entity identity.
+  GRAIN_KEY = "grain_key"
+  # Foreign keys and junction attributes connecting grain entities.
+  GRAIN_BRIDGE = "grain_bridge"
+  # Categorical, temporal, and descriptive attributes.
+  DIMENSION = "dimension"
+  # Additive and aggregatable numeric attributes.
+  MEASURE = "measure"
+
+
+# Domain port interface for pluggable schema linking implementations.
+@runtime_checkable
+class SchemaLinkerPort(Protocol):
+  """Port interface for pluggable enterprise schema linkers."""
+
+  def link_schema(
+      self,
+      schema: DatabaseSchema,
+      question: str,
+      evidence: str = "",
+      value_matches: Sequence[ValueMatch] = (),
+  ) -> LinkedSchemaContext:
+    """Links schema tables and columns for an input question and evidence.
+
+    Args:
+      schema: Target DatabaseSchema contract.
+      question: Natural language question or spoken utterance.
+      evidence: Optional external domain evidence or calculation rules.
+      value_matches: Optional grounded database cell literals.
+
+    Returns:
+      LinkedSchemaContext containing selected tables, columns, and DDL prompt.
+    """
+    ...
 
 
 # Lightweight Stage 1 port for optional structured LLM intent extraction.
@@ -40,8 +86,10 @@ class ValueIndexEntry:
     column_cardinality: Distinct non-null cell count observed on this column.
   """
 
+  # Physical attribute coordinates.
   table_name: str
   column_name: str
+  # Exact cell contents and normalized representations.
   raw_value: str
   normalized_value: str
   trigrams: frozenset[str]
@@ -61,8 +109,10 @@ class ColumnScore:
     value_score: Maximum grounded cell-value similarity on this column.
   """
 
+  # Attribute identifiers.
   table_name: str
   column_name: str
+  # Individual relevance components.
   lexical_score: float
   evidence_score: float
   value_score: float
@@ -99,6 +149,7 @@ class SchemaLinkerConfig:
   full_table_column_ceiling: int = 50
   # Threshold suppresses random 1-character substring collisions during seeding.
   min_column_score: float = 0.18
+  # Relational closure and literal grounding flags.
   enable_fk_closure: bool = True
   enable_value_grounding: bool = True
   top_k_values: int = 8

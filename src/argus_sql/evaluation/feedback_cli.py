@@ -21,6 +21,7 @@ from argus_sql.evaluation.feedback_triage import find_clean_and_voice_suites
 from argus_sql.evaluation.feedback_triage import render_feedback_triage_markdown
 from argus_sql.evaluation.feedback_triage import write_confined_file
 from argus_sql.evaluation.latex_exporter import escape_latex_text
+from argus_sql.evaluation.latex_exporter import render_clean_rigor_latex_table
 from argus_sql.evaluation.latex_exporter import render_comparative_latex_table
 from argus_sql.evaluation.types import BenchmarkSuiteReport
 from argus_sql.evaluation.types import FeedbackBundle
@@ -59,9 +60,16 @@ def _sync_latex_from_bundle(
       label="tab:bird_live",
   )
   # Confine LaTeX output writes strictly inside `repo_root`.
-  target = (
+  out_dir = (
       latex_dir if latex_dir.is_absolute() else (repo_root.resolve() / latex_dir)
-  ) / latex_filename
+  )
+  rigor_tex = render_clean_rigor_latex_table(
+      clean_rep,
+      caption=f"Clean BIRD-SQL rigor evaluation using {safe_model}.",
+      label="tab:bird_clean_rigor",
+  )
+  write_confined_file(repo_root, out_dir / "bird_clean_rigor.tex", rigor_tex)
+  target = out_dir / latex_filename
   return write_confined_file(repo_root, target, tex)
 
 

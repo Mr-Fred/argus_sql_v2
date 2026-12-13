@@ -11,6 +11,7 @@ from collections.abc import Sequence
 import json
 import logging
 import re
+import time
 
 from argus_sql.adapters.exceptions import AdapterError
 from argus_sql.adapters.types import BatchLLMPort
@@ -229,40 +230,55 @@ class FlashLiteIntentExtractor:
     self._llm = llm
     self._enabled = enabled
 
-  def extract_intent_batch_with_usage(
+  def extract_intent_batch_with_metrics(
       self,
       items: Sequence[tuple[str, str]],
-  ) -> tuple[tuple[IntentFrame, ...], tuple[int, ...]]:
-    """Extracts Stage 1 `IntentFrame` items and per-item logical token counts.
+  ) -> tuple[tuple[IntentFrame, ...], tuple[int, ...], float, float, int]:
+    """Extracts Stage 1 `IntentFrame` items with token and uncached latency stats.
 
     Args:
       items: Sequence of `(question, evidence)` tuples to canonicalize.
 
     Returns:
-      Pair `(frames, token_counts)` aligned 1-to-1 with `items`.
+      Tuple `(frames, token_counts, observed_llm_ms, uncached_llm_ms, cache_hits)`.
     """
     if not items:
-      return ((), ())
+      return ((), (), 0.0, 0.0, 0)
 
     # Always build deterministic FSM baselines first (`<1 ms` per utterance).
     fallbacks = tuple(canonicalize_intent(q, ev) for q, ev in items)
     if not self._enabled or self._llm is None:
-      return (fallbacks, (0,) * len(items))
+      return (fallbacks, (0,) * len(items), 0.0, 0.0, 0)
 
     # Dispatch all intent extraction prompts in a single batched LLM request.
     reqs = tuple(
         build_intent_extraction_request(f"intent-{idx}", q, ev)
         for idx, (q, ev) in enumerate(items)
     )
+    # Record wall-clock round-trip duration for local-vs-LLM latency separation.
+    t0_ns = time.perf_counter_ns()
     # Guard network/auth/transport faults so Stage 1 never aborts the pipeline.
     try:
       resps = self._llm.batch_complete(reqs)
     except (AdapterError, OSError, TimeoutError, ValueError, RuntimeError) as err:
+      # Attribute failed transport wait to LLM latency before FSM fallback.
+      obs_ms = round((time.perf_counter_ns() - t0_ns) / 1_000_000.0, 3)
       _LOGGER.warning(
           "Flash-lite intent extraction failed (%s); falling back to FSM.",
           type(err).__name__,
       )
-      return (fallbacks, (0,) * len(items))
+      return (fallbacks, (0,) * len(items), obs_ms, obs_ms, 0)
+
+    # Reconstruct concurrent batch uncached latency from per-request timings.
+    obs_ms = round((time.perf_counter_ns() - t0_ns) / 1_000_000.0, 3)
+    cache_hits = sum(1 for r in resps if r.from_cache)
+    reported_max = max((r.effective_latency_ms for r in resps), default=0.0)
+    # Fall back to observed wall time only for uncached stubs omitting timings.
+    uncached_ms = (
+        reported_max
+        if reported_max > 0.0
+        else (obs_ms if cache_hits == 0 else 0.0)
+    )
 
     if len(resps) != len(fallbacks):
       _LOGGER.warning(
@@ -270,7 +286,7 @@ class FlashLiteIntentExtractor:
           len(resps),
           len(fallbacks),
       )
-      return (fallbacks, (0,) * len(items))
+      return (fallbacks, (0,) * len(items), obs_ms, uncached_ms, cache_hits)
 
     # Validate each JSON payload; fall back cleanly on SQL or malformed output.
     frames: list[IntentFrame] = []
@@ -284,7 +300,22 @@ class FlashLiteIntentExtractor:
         frames.append(fb)
       # Record logical prompt+completion tokens even when JSON fallback triggers.
       tokens.append(resp.logical_tokens)
-    return (tuple(frames), tuple(tokens))
+    return (tuple(frames), tuple(tokens), obs_ms, round(uncached_ms, 3), cache_hits)
+
+  def extract_intent_batch_with_usage(
+      self,
+      items: Sequence[tuple[str, str]],
+  ) -> tuple[tuple[IntentFrame, ...], tuple[int, ...]]:
+    """Extracts Stage 1 `IntentFrame` items and per-item logical token counts.
+
+    Args:
+      items: Sequence of `(question, evidence)` tuples to canonicalize.
+
+    Returns:
+      Pair `(frames, token_counts)` aligned 1-to-1 with `items`.
+    """
+    frames, tokens, _, _, _ = self.extract_intent_batch_with_metrics(items)
+    return (frames, tokens)
 
   def extract_intent_batch(
       self,
@@ -314,6 +345,42 @@ class FlashLiteIntentExtractor:
     return self.extract_intent_batch(((question, evidence),))[0]
 
 
+def canonicalize_intent_with_metrics(
+    question: str,
+    evidence: str = "",
+    extractor: BatchLLMPort | IntentExtractorPort | None = None,
+) -> tuple[IntentFrame, int, float, float, int]:
+  """Canonicalizes intent via optional `flash-lite` port with latency metrics.
+
+  Args:
+    question: Raw user question or spoken ASR transcript.
+    evidence: Optional external domain knowledge / formula note.
+    extractor: Optional `BatchLLMPort` or `IntentExtractorPort` instance.
+
+  Returns:
+    Tuple `(intent_frame, logical_tokens, observed_ms, uncached_ms, cache_hits)`.
+  """
+  # Skip LLM dispatch completely when no Stage 1 extractor is configured.
+  if extractor is None:
+    return (canonicalize_intent(question, evidence), 0, 0.0, 0.0, 0)
+  # Use metrics-enabled extractor path to preserve uncached latency telemetry.
+  if isinstance(extractor, FlashLiteIntentExtractor):
+    frames, toks, obs_ms, unc_ms, hits = extractor.extract_intent_batch_with_metrics(
+        ((question, evidence),)
+    )
+    return (frames[0], toks[0], obs_ms, unc_ms, hits)
+  if hasattr(extractor, "extract_intent_batch"):
+    # Support arbitrary custom `IntentExtractorPort` implementations directly.
+    frames = extractor.extract_intent_batch(((question, evidence),))
+    return (frames[0], 0, 0.0, 0.0, 0)
+  # Wrap raw `BatchLLMPort` instances in `FlashLiteIntentExtractor` cleanly.
+  wrapper = FlashLiteIntentExtractor(llm=extractor)
+  frames, toks, obs_ms, unc_ms, hits = wrapper.extract_intent_batch_with_metrics(
+      ((question, evidence),)
+  )
+  return (frames[0], toks[0], obs_ms, unc_ms, hits)
+
+
 def canonicalize_intent_with_optional_llm(
     question: str,
     evidence: str = "",
@@ -329,18 +396,7 @@ def canonicalize_intent_with_optional_llm(
   Returns:
     Tuple `(intent_frame, logical_tokens_consumed)`.
   """
-  if extractor is None:
-    return (canonicalize_intent(question, evidence), 0)
-  if isinstance(extractor, FlashLiteIntentExtractor):
-    frames, toks = extractor.extract_intent_batch_with_usage(
-        ((question, evidence),)
-    )
-    return (frames[0], toks[0])
-  if hasattr(extractor, "extract_intent_batch"):
-    # Support arbitrary custom `IntentExtractorPort` implementations directly.
-    frames = extractor.extract_intent_batch(((question, evidence),))
-    return (frames[0], 0)
-  # Wrap raw `BatchLLMPort` instances in `FlashLiteIntentExtractor` cleanly.
-  wrapper = FlashLiteIntentExtractor(llm=extractor)
-  frames, toks = wrapper.extract_intent_batch_with_usage(((question, evidence),))
-  return (frames[0], toks[0])
+  frame, tokens, _, _, _ = canonicalize_intent_with_metrics(
+      question, evidence, extractor=extractor
+  )
+  return (frame, tokens)

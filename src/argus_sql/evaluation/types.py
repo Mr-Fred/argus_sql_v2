@@ -17,9 +17,18 @@ class TaskEvalRecord:
     is_voice: True if evaluated on a Voice-BIRD spoken utterance task.
     ex_correct: True when predicted result set equals gold result set.
     r_ves_score: Official BIRD Reward-based Valid Efficiency Score (`0..1.25`).
-    latency_ms: End-to-end pipeline wall-clock latency in milliseconds.
+    latency_ms: Observed end-to-end pipeline wall-clock latency in milliseconds.
     total_tokens: Total prompt + completion tokens consumed.
     failure_category: Taxonomic label ('CLEAN_MATCH', 'EMPTY_RESULT', etc.).
+    uncached_llm_latency_ms: Standalone uncached LLM call duration in ms
+      (preserving true inference latency across SHA-256 cache hits).
+    local_middleware_ms: Pure local deterministic CPU time in milliseconds.
+    cache_hit_count: Number of LLM requests served from SHA-256 prompt cache.
+    raw_oracle_hit: True when >= 1 initial raw LLM candidate matched gold SQL.
+    oracle_escape: True when final SQL matched gold despite 0/K raw hits.
+    zero_token_oracle_escape: True when `oracle_escape` succeeded with 0 extra
+      LLM repair calls (pure deterministic Tier 1-3 algebraic repair).
+    llm_repair_invoked: True when an extra LLM repair pass was executed.
   """
 
   question_id: str
@@ -37,6 +46,23 @@ class TaskEvalRecord:
   invariant_codes: tuple[str, ...] = ()
   was_repaired: bool = False
   selected_strategy: str = ""
+  # Scientific rigor telemetry separating uncached LLM time & Oracle-Escape.
+  uncached_llm_latency_ms: float = 0.0
+  local_middleware_ms: float = 0.0
+  cache_hit_count: int = 0
+  raw_oracle_hit: bool = False
+  oracle_escape: bool = False
+  zero_token_oracle_escape: bool = False
+  llm_repair_invoked: bool = False
+
+  @property
+  def uncached_total_ms(self) -> float:
+    """Returns reconstructed standalone uncached end-to-end latency in ms."""
+    # Combine deterministic local time and standalone uncached LLM time; fall
+    # back cleanly to `latency_ms` when loading legacy `argus_feedback.v1` rows.
+    if self.uncached_llm_latency_ms > 0.0 or self.local_middleware_ms > 0.0:
+      return round(self.local_middleware_ms + self.uncached_llm_latency_ms, 3)
+    return round(self.latency_ms, 3)
 
 
 # Aggregated leaderboard row for one system or ablation variant.
@@ -52,10 +78,22 @@ class SystemEvalSummary:
     ex_moderate: Execution Accuracy percentage on `moderate` tasks.
     ex_challenging: Execution Accuracy percentage on `challenging` tasks.
     r_ves_overall: Mean Reward-based Valid Efficiency Score percentage.
-    median_latency_ms: 50th percentile end-to-end latency in milliseconds.
-    p95_latency_ms: 95th percentile end-to-end latency in milliseconds.
+    median_latency_ms: 50th percentile observed wall-clock latency in ms.
+    p95_latency_ms: 95th percentile observed wall-clock latency in ms.
     mean_tokens: Mean total tokens consumed per task.
     failure_counts: Tuple of `(failure_category, count)` pairs.
+    ex_ci95_low: Lower bound of 95% Wilson score CI on `ex_overall` (%).
+    ex_ci95_high: Upper bound of 95% Wilson score CI on `ex_overall` (%).
+    silent_failure_count: Count of `SILENT_SEMANTIC_OR_FORMULA_ERROR` tasks.
+    silent_failure_rate_pct: Percentage of failed tasks that failed silently.
+    silent_error_rate_pct: Percentage of all tasks returning silent wrong answers.
+    raw_oracle_ex: Percentage of tasks where >= 1 raw candidate matched gold.
+    oracle_escape_count: Count of tasks rescued from 0/K raw oracle coverage.
+    zero_token_escape_count: Count of oracle escapes achieved at 0 repair tokens.
+    median_uncached_latency_ms: 50th percentile reconstructed uncached latency (ms).
+    p95_uncached_latency_ms: 95th percentile reconstructed uncached latency (ms).
+    median_middleware_ms: 50th percentile local deterministic CPU time (ms).
+    cache_hit_rate_pct: Percentage of tasks hitting >= 1 SHA-256 prompt cache.
   """
 
   # Stratified EX% isolates single-table lookups from multi-hop formulas.
@@ -66,11 +104,24 @@ class SystemEvalSummary:
   ex_moderate: float
   ex_challenging: float
   r_ves_overall: float
-  # Latency quantiles (`p50`, `p95`) measure interactive voice readiness.
+  # Latency quantiles (`p50`, `p95`) measure observed end-to-end wall clock.
   median_latency_ms: float
   p95_latency_ms: float
   mean_tokens: float
   failure_counts: tuple[tuple[str, int], ...]
+  # Scientific rigor aggregates for RQ1-RQ5 System-of-Action evaluation.
+  ex_ci95_low: float = 0.0
+  ex_ci95_high: float = 0.0
+  silent_failure_count: int = 0
+  silent_failure_rate_pct: float = 0.0
+  silent_error_rate_pct: float = 0.0
+  raw_oracle_ex: float = 0.0
+  oracle_escape_count: int = 0
+  zero_token_escape_count: int = 0
+  median_uncached_latency_ms: float = 0.0
+  p95_uncached_latency_ms: float = 0.0
+  median_middleware_ms: float = 0.0
+  cache_hit_rate_pct: float = 0.0
 
 
 # Full comparative report across Clean and Voice splits or multiple systems.

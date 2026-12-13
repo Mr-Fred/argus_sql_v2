@@ -14,6 +14,7 @@ import os
 import re
 import ssl
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,9 +33,24 @@ _SQL_FENCE_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+# Regex stripping reasoning traces emitted by Gemma 4 (`<|channel>thought...<channel|>`)
+# and open-weight `<think>...</think>` / `<thought>...</thought>` models.
+_THINK_BLOCK_RE = re.compile(
+    r"(?:<\|channel>thought.*?<channel\|>|<(?:think|thought)>.*?</(?:think|thought)>)",
+    re.IGNORECASE | re.DOTALL,
+)
+_UNCLOSED_THINK_RE = re.compile(
+    r"(?:<\|channel>thought.*$|<(?:think|thought)>.*$)",
+    re.IGNORECASE | re.DOTALL,
+)
+
 
 def extract_sql_from_completion(raw_text: str) -> str:
   """Extracts a clean SQL statement from raw or markdown-fenced model output.
+
+  Strips `<think>...</think>` / `<thought>...</thought>` chain-of-thought blocks
+  before fence extraction so draft SQL inside reasoning traces cannot shadow the
+  final answer emitted by open-weight reasoning models.
 
   Args:
     raw_text: Raw completion string returned by a language model.
@@ -42,8 +58,16 @@ def extract_sql_from_completion(raw_text: str) -> str:
   Returns:
     Trimmed single SQL statement ready for read-only sandbox execution.
   """
-  fence_match = _SQL_FENCE_RE.search(raw_text)
-  candidate = fence_match.group(1).strip() if fence_match else raw_text.strip()
+  # Remove completed reasoning tags first; fall back to raw text if stripping
+  # an unclosed tag would erase the entire completion.
+  cleaned = _THINK_BLOCK_RE.sub("", raw_text).strip()
+  without_unclosed = _UNCLOSED_THINK_RE.sub("", cleaned).strip()
+  if without_unclosed:
+    cleaned = without_unclosed
+
+  # Prefer the final fenced SQL block when reasoning precedes a revised query.
+  fences = _SQL_FENCE_RE.findall(cleaned)
+  candidate = fences[-1].strip() if fences else cleaned
 
   # Strip leading 'SQL:' labels if emitted outside markdown code fences.
   candidate = re.sub(r"^(?:sql|sqlite)\s*:\s*", "", candidate, flags=re.IGNORECASE)
@@ -134,8 +158,8 @@ class OpenAICompatibleBatchClient:
           f"Missing API credential in environment variable '{api_key_env}'."
       )
     self._api_key = key
-    # In-memory SHA-256 prompt cache and synchronization primitives for batching.
-    self._cache: dict[str, tuple[str, int, int]] = {}
+    # In-memory SHA-256 prompt cache storing `(raw, p_tok, c_tok, call_ms)`.
+    self._cache: dict[str, tuple[str, int, int, float]] = {}
     self._cache_lock = threading.Lock()
     self._inflight_sem = threading.Semaphore(self.max_concurrency)
     # Enforce TLS 1.2+ certificate verification on all remote HTTPS endpoints.
@@ -154,8 +178,9 @@ class OpenAICompatibleBatchClient:
   def _send_single_http_request(
       self,
       req: LLMCompletionRequest,
-  ) -> tuple[str, int, int]:
+  ) -> tuple[str, int, int, float]:
     """Executes one HTTPS POST request inside a worker thread."""
+    call_start_ns = time.perf_counter_ns()
     # Serialize standard OpenAI `/v1/chat/completions` JSON request body.
     payload = json.dumps({
         "model": self.model_name,
@@ -201,7 +226,9 @@ class OpenAICompatibleBatchClient:
     except (KeyError, IndexError, TypeError, ValueError) as err:
       raise LLMAdapterTransportError("Malformed completion JSON schema.") from err
 
-    return (raw_out, p_tok, c_tok)
+    # Record uncached HTTPS round-trip duration so cache hits report true latency.
+    call_ms = round((time.perf_counter_ns() - call_start_ns) / 1_000_000.0, 3)
+    return (raw_out, p_tok, c_tok, call_ms)
 
   def batch_complete(
       self,
@@ -240,17 +267,17 @@ class OpenAICompatibleBatchClient:
       with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(self._send_single_http_request, unique_reqs))
       with self._cache_lock:
-        for digest, triple in zip(unique_hashes, results, strict=True):
-          self._cache[digest] = triple
+        for digest, quad in zip(unique_hashes, results, strict=True):
+          self._cache[digest] = quad
 
     # Reconstruct ordered responses aligned with the caller's input sequence.
     responses: list[LLMCompletionResponse] = []
     with self._cache_lock:
       for req, digest in zip(requests, req_hashes, strict=True):
-        raw_text, p_tok, c_tok = self._cache[digest]
+        raw_text, p_tok, c_tok, call_ms = self._cache[digest]
         is_hit = digest in cached_hits
         # Zero billed `prompt_tokens` on cache hits while retaining standalone
-        # `cached_*_tokens` so cross-system comparisons report true token cost.
+        # `cached_*_tokens` and `uncached_latency_ms` for unbiased comparisons.
         responses.append(
             LLMCompletionResponse(
                 request_id=req.request_id,
@@ -261,6 +288,7 @@ class OpenAICompatibleBatchClient:
                 from_cache=is_hit,
                 cached_prompt_tokens=p_tok if is_hit else 0,
                 cached_completion_tokens=c_tok if is_hit else 0,
+                uncached_latency_ms=call_ms,
             )
         )
     return tuple(responses)

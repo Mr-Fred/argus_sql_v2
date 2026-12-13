@@ -5,7 +5,12 @@ zero-shot DDL, decomposed Chain-of-Thought, formula-defensive SQL, and
 skeleton-minimal synthesis strategies.
 """
 
+from collections.abc import Sequence
+import time
+
+from argus_sql.adapters.types import BatchLLMPort
 from argus_sql.adapters.types import LLMCompletionRequest
+from argus_sql.adapters.types import LLMCompletionResponse
 
 # Shared system instruction enforcing single-statement read-only SQLite syntax.
 # Encodes core SQLite relational, projection, nullable-FK, temporal, & rank rules.
@@ -45,6 +50,7 @@ def build_strategy_request(
     evidence: str,
     strategy_tag: str,
     temperature: float = 0.0,
+    thinking_budget: int | None = None,
 ) -> LLMCompletionRequest:
   """Constructs an LLMCompletionRequest tailored to `strategy_tag`.
 
@@ -56,6 +62,8 @@ def build_strategy_request(
     strategy_tag: Synthesis strategy ('zero_shot', 'decomposed_cot',
       'formula_defensive', or 'skeleton_minimal').
     temperature: Sampling temperature (`0.0` for greedy decoding).
+    thinking_budget: Optional explicit Gemini `thinkingBudget` override (`0` or
+      `>= 2048`) to isolate model-side reasoning from system-side operators.
 
   Returns:
     Immutable LLMCompletionRequest ready for `BatchLLMPort.batch_complete`.
@@ -140,4 +148,42 @@ def build_strategy_request(
       user_prompt=user_prompt,
       strategy_tag=strategy_tag,
       temperature=temperature,
+      thinking_budget=thinking_budget,
   )
+
+
+def timed_batch_complete(
+    llm: BatchLLMPort,
+    requests: Sequence[LLMCompletionRequest],
+) -> tuple[tuple[LLMCompletionResponse, ...], float, float, int]:
+  """Executes a batch LLM call and separates wall, uncached, and cache metrics.
+
+  For a concurrent batch, the standalone uncached latency is the slowest
+  concurrent request (`max(r.effective_latency_ms)`) rather than the sum, while
+  sequential stages sum their batch uncached durations.
+
+  Args:
+    llm: BatchLLMPort completion adapter.
+    requests: Sequence of LLMCompletionRequest items to dispatch concurrently.
+
+  Returns:
+    Tuple `(responses, observed_wall_ms, uncached_batch_ms, cache_hits)`.
+  """
+  if not requests:
+    return ((), 0.0, 0.0, 0)
+  # Measure observed wall-clock duration spent inside the adapter call.
+  t0_ns = time.perf_counter_ns()
+  resps = llm.batch_complete(requests)
+  observed_ms = (time.perf_counter_ns() - t0_ns) / 1_000_000.0
+  # Count SHA-256 deduplication hits served without a fresh remote call.
+  cache_hits = sum(1 for r in resps if r.from_cache)
+  # Reconstruct true uncached concurrent batch latency from per-request timings.
+  reported_max = max((r.effective_latency_ms for r in resps), default=0.0)
+  if reported_max > 0.0:
+    uncached_ms = reported_max
+  elif cache_hits == 0:
+    # Fall back cleanly when lightweight test stubs omit `uncached_latency_ms`.
+    uncached_ms = observed_ms
+  else:
+    uncached_ms = 0.0
+  return (resps, round(observed_ms, 3), round(uncached_ms, 3), cache_hits)

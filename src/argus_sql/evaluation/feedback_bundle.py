@@ -26,8 +26,45 @@ from argus_sql.evaluation.types import TaskEvalRecord
 # Module-level logger using Google Python Style Guide lazy-% formatting.
 _LOGGER = logging.getLogger(__name__)
 
-# Canonical wire schema identifier rejecting incompatible or untrusted JSON.
-FEEDBACK_SCHEMA_VERSION = "argus_feedback.v1"
+# Canonical wire schema identifiers supporting v2 rigor telemetry & legacy v1.
+FEEDBACK_SCHEMA_VERSION_V1 = "argus_feedback.v1"
+FEEDBACK_SCHEMA_VERSION = "argus_feedback.v2"
+_SUPPORTED_SCHEMA_VERSIONS: frozenset[str] = frozenset({
+    FEEDBACK_SCHEMA_VERSION_V1,
+    FEEDBACK_SCHEMA_VERSION,
+})
+
+# Exact v1 dataclass field allow-lists preserving SHA-256 verification of
+# historical committed `argus_feedback.v1` bundles on disk.
+_V1_SUMMARY_KEYS: tuple[str, ...] = (
+    "system_name",
+    "total_tasks",
+    "ex_overall",
+    "ex_simple",
+    "ex_moderate",
+    "ex_challenging",
+    "r_ves_overall",
+    "median_latency_ms",
+    "p95_latency_ms",
+    "mean_tokens",
+    "failure_counts",
+)
+_V1_RECORD_KEYS: tuple[str, ...] = (
+    "question_id",
+    "db_id",
+    "difficulty",
+    "is_voice",
+    "ex_correct",
+    "r_ves_score",
+    "latency_ms",
+    "total_tokens",
+    "failure_category",
+    "predicted_sql",
+    "error_summary",
+    "invariant_codes",
+    "was_repaired",
+    "selected_strategy",
+)
 
 # Strict 16 MiB payload ceiling blocking memory-exhaustion DoS on ingestion.
 _MAX_FEEDBACK_BYTES = 16 * 1024 * 1024
@@ -158,6 +195,13 @@ def _sanitize_record(rec: TaskEvalRecord) -> TaskEvalRecord:
       selected_strategy=sanitize_diagnostic_text(
           rec.selected_strategy, 80, single_line=True
       ),
+      uncached_llm_latency_ms=round(float(rec.uncached_llm_latency_ms), 3),
+      local_middleware_ms=round(float(rec.local_middleware_ms), 3),
+      cache_hit_count=int(rec.cache_hit_count),
+      raw_oracle_hit=bool(rec.raw_oracle_hit),
+      oracle_escape=bool(rec.oracle_escape),
+      zero_token_oracle_escape=bool(rec.zero_token_oracle_escape),
+      llm_repair_invoked=bool(rec.llm_repair_invoked),
   )
 
 
@@ -178,6 +222,36 @@ def _sanitize_suite(suite: BenchmarkSuiteReport) -> BenchmarkSuiteReport:
   )
 
 
+def _suite_to_canonical_dict(
+    suite: BenchmarkSuiteReport,
+    schema_version: str,
+) -> dict[str, Any]:
+  """Serializes one suite into its schema-versioned canonical dictionary."""
+  # Convert nested dataclasses once before optional v1 field projection.
+  raw_dict = dataclasses.asdict(suite)
+  if schema_version != FEEDBACK_SCHEMA_VERSION_V1:
+    return raw_dict
+  # Strip v2-only fields when re-hashing historical `argus_feedback.v1` files.
+  v1_summaries = [
+      {k: s_item[k] for k in _V1_SUMMARY_KEYS}
+      for s_item in raw_dict["summaries"]
+  ]
+  # Preserve `(system_name, records)` pair ordering verbatim for SHA-256 parity.
+  v1_records = [
+      (
+          sys_name,
+          [{k: r_item[k] for k in _V1_RECORD_KEYS} for r_item in rec_list],
+      )
+      for sys_name, rec_list in raw_dict["records_by_system"]
+  ]
+  # Return canonical v1 dictionary matching original committed bundle layout.
+  return {
+      "suite_name": raw_dict["suite_name"],
+      "summaries": v1_summaries,
+      "records_by_system": v1_records,
+  }
+
+
 def compute_bundle_sha256(
     metadata: Mapping[str, str],
     suites: Sequence[BenchmarkSuiteReport],
@@ -191,10 +265,11 @@ def compute_bundle_sha256(
   Returns:
     Lowercase 64-character hexadecimal SHA-256 digest.
   """
+  schema_ver = str(metadata.get("schema_version", FEEDBACK_SCHEMA_VERSION))
   # Canonicalize key ordering and separators for cross-OS deterministic hashing.
   canonical_obj = {
       "metadata": dict(sorted(metadata.items())),
-      "suites": [dataclasses.asdict(s) for s in suites],
+      "suites": [_suite_to_canonical_dict(s, schema_ver) for s in suites],
   }
   # Force strict RFC 8259 ASCII JSON (`allow_nan=False`) for deterministic SHA.
   encoded = json.dumps(
@@ -267,8 +342,20 @@ def serialize_feedback_bundle(bundle: FeedbackBundle) -> str:
   Returns:
     Formatted JSON text terminated with a trailing newline.
   """
-  # Emit strict RFC 8259 2-space indented JSON for clean Git diffs across runs.
-  payload = dataclasses.asdict(bundle)
+  # Emit strict RFC 8259 2-space indented JSON matching schema_version fields.
+  payload = {
+      "schema_version": bundle.schema_version,
+      "created_utc": bundle.created_utc,
+      "provider": bundle.provider,
+      "model_label": bundle.model_label,
+      "split_name": bundle.split_name,
+      "git_commit": bundle.git_commit,
+      "suites": [
+          _suite_to_canonical_dict(s, bundle.schema_version)
+          for s in bundle.suites
+      ],
+      "payload_sha256": bundle.payload_sha256,
+  }
   return json.dumps(payload, indent=2, sort_keys=False, allow_nan=False) + "\n"
 
 
@@ -280,10 +367,22 @@ def _parse_task_record(raw: Mapping[str, Any]) -> TaskEvalRecord:
     inv_raw = raw.get("invariant_codes", ())
     if not isinstance(inv_raw, list):
       raise EvaluationError("`invariant_codes` must be a JSON list.")
+    # Validate non-negative latency, token, and cache hit counters strictly.
     latency_val = float(raw["latency_ms"])
     tok_val = int(raw["total_tokens"])
-    if latency_val < 0.0 or tok_val < 0:
+    unc_llm_val = float(raw.get("uncached_llm_latency_ms", 0.0))
+    local_mw_val = float(raw.get("local_middleware_ms", 0.0))
+    cache_hits_val = int(raw.get("cache_hit_count", 0))
+    # Reject any negative numeric telemetry as malformed or tampered input.
+    if (
+        latency_val < 0.0
+        or tok_val < 0
+        or unc_llm_val < 0.0
+        or local_mw_val < 0.0
+        or cache_hits_val < 0
+    ):
       raise EvaluationError("Negative latency or token count in TaskEvalRecord.")
+    # Rehydrate both core v1 trace fields and optional v2 rigor metrics.
     return TaskEvalRecord(
         question_id=str(raw["question_id"]),
         db_id=str(raw["db_id"]),
@@ -299,6 +398,14 @@ def _parse_task_record(raw: Mapping[str, Any]) -> TaskEvalRecord:
         invariant_codes=tuple(str(x) for x in inv_raw),
         was_repaired=bool(raw.get("was_repaired", False)),
         selected_strategy=str(raw.get("selected_strategy", "")),
+        # Step 0 rigor telemetry defaults cleanly when parsing legacy v1 files.
+        uncached_llm_latency_ms=unc_llm_val,
+        local_middleware_ms=local_mw_val,
+        cache_hit_count=cache_hits_val,
+        raw_oracle_hit=bool(raw.get("raw_oracle_hit", bool(raw["ex_correct"]))),
+        oracle_escape=bool(raw.get("oracle_escape", False)),
+        zero_token_oracle_escape=bool(raw.get("zero_token_oracle_escape", False)),
+        llm_repair_invoked=bool(raw.get("llm_repair_invoked", False)),
     )
   except (KeyError, TypeError, ValueError) as err:
     raise EvaluationError(f"Malformed TaskEvalRecord in bundle: {err}") from err
@@ -324,6 +431,32 @@ def _parse_suite_report(raw: Mapping[str, Any]) -> BenchmarkSuiteReport:
               p95_latency_ms=float(s_item["p95_latency_ms"]),
               mean_tokens=float(s_item["mean_tokens"]),
               failure_counts=f_counts,
+              # Rehydrate v2 Wilson CI, SFR, Oracle-Escape, and uncached quantiles.
+              ex_ci95_low=float(s_item.get("ex_ci95_low", 0.0)),
+              ex_ci95_high=float(s_item.get("ex_ci95_high", 0.0)),
+              silent_failure_count=int(s_item.get("silent_failure_count", 0)),
+              silent_failure_rate_pct=float(
+                  s_item.get("silent_failure_rate_pct", 0.0)
+              ),
+              silent_error_rate_pct=float(
+                  s_item.get("silent_error_rate_pct", 0.0)
+              ),
+              raw_oracle_ex=float(s_item.get("raw_oracle_ex", 0.0)),
+              oracle_escape_count=int(s_item.get("oracle_escape_count", 0)),
+              zero_token_escape_count=int(
+                  s_item.get("zero_token_escape_count", 0)
+              ),
+              # Default legacy v1 summaries' uncached latency to observed latency.
+              median_uncached_latency_ms=float(
+                  s_item.get(
+                      "median_uncached_latency_ms", s_item["median_latency_ms"]
+                  )
+              ),
+              p95_uncached_latency_ms=float(
+                  s_item.get("p95_uncached_latency_ms", s_item["p95_latency_ms"])
+              ),
+              median_middleware_ms=float(s_item.get("median_middleware_ms", 0.0)),
+              cache_hit_rate_pct=float(s_item.get("cache_hit_rate_pct", 0.0)),
           )
       )
     # Reconstruct immutable `(system_name, tuple_of_records)` mapping pairs.
@@ -378,7 +511,7 @@ def parse_and_verify_feedback_bundle(raw_json: str) -> FeedbackBundle:
   # Enforce exact top-level allow-listed schema keys and wire version.
   if not isinstance(data, dict) or set(data.keys()) != _ALLOWED_BUNDLE_KEYS:
     raise EvaluationError("Feedback bundle keys violate allow-listed schema.")
-  if data.get("schema_version") != FEEDBACK_SCHEMA_VERSION:
+  if data.get("schema_version") not in _SUPPORTED_SCHEMA_VERSIONS:
     raise EvaluationError(
         f"Unsupported feedback schema '{data.get('schema_version')}'."
     )

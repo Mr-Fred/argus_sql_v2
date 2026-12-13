@@ -739,12 +739,12 @@ class VertexBatchPredictionTest(unittest.TestCase):
       voice_by_db = {t.db_id: t for t in reversed(build_voice_bird_tasks())}
       e2e_tasks = tuple(clean_by_db.values()) + tuple(voice_by_db.values())
       systems = build_main_systems(runner, sandbox, intent_llm=intent_llm)
-      self.assertEqual(len(systems), 7)
+      self.assertEqual(len(systems), 8)
 
-      # Run all 7 systems (`B0`, `B0+`, `B1`, `B2`, `B3`, `B4`, `Argus-SQL`) offline.
+      # Run all 8 systems (`B0`, `B0+`, `B0+_Think`, `B1`..`B4`, `Argus-SQL`).
       with mock.patch.object(intent_llm, "_post_generate_once", side_effect=_mock_intent_post):
         report = run_benchmark_suite(
-            "7-System Batch E2E",
+            "8-System Batch E2E",
             e2e_tasks,
             systems,
             schemas,
@@ -752,8 +752,8 @@ class VertexBatchPredictionTest(unittest.TestCase):
             sandbox,
         )
 
-      # Verify all 7 systems completed with positive EX and zero output clamping.
-      self.assertEqual(len(report.summaries), 7)
+      # Verify all 8 systems completed with positive EX and zero output clamping.
+      self.assertEqual(len(report.summaries), 8)
       for summary in report.summaries:
         self.assertGreater(summary.ex_overall, 0.0, msg=summary.system_name)
 
