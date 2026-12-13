@@ -46,6 +46,9 @@ PYTHONPATH=src python3 -m argus_sql.evaluation.colab_setup \
 ### Option A: Ollama (Recommended on T4 16 GiB & L4 24 GiB)
 
 ```bash
+# One-time prerequisite on Debian/Ubuntu/Colab (required by Ollama's installer):
+command -v zstd >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y zstd)
+
 # Terminal 1: launch loopback-only Ollama with 16K context & pull Gemma 4
 OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NUM_PARALLEL=2 OLLAMA_CONTEXT_LENGTH=16384 ollama serve &
 OLLAMA_HOST=127.0.0.1:11434 ollama pull gemma4:e4b   # or gemma4:26b on L4 24 GiB!

@@ -35,12 +35,15 @@ from argus_sql.adapters.exceptions import LLMAdapterAuthError
 from argus_sql.adapters.exceptions import LLMAdapterTransportError
 from argus_sql.adapters.local_llm_client import discover_local_models
 from argus_sql.adapters.local_llm_client import resolve_local_backend_preset
-from argus_sql.evaluation.bird_loader import load_bird_split
+from argus_sql.evaluation.bird_loader import _parse_questions_payload
 from argus_sql.evaluation.bird_loader import resolve_bird_root
 from argus_sql.evaluation.exceptions import BenchmarkDatasetError
 
 # Module-level logger following Google Python Style Guide lazy-% conventions.
 _LOGGER = logging.getLogger(__name__)
+
+# Official SQLite3 binary file magic header checked during fast verification.
+_SQLITE_MAGIC_HEADER: bytes = b"SQLite format 3\x00"
 
 # Official public BIRD Mini-Dev archive URL (contains SQLite DBs & JSON splits).
 DEFAULT_BIRD_MINIDEV_URL: str = (
@@ -335,9 +338,11 @@ def _stream_https_to_file(
       method="GET",
   )
   bytes_written = 0
+  next_report_bytes = 50 * 1024 * 1024
   try:
     # Stream archive in 1 MiB slices so ~800 MB downloads never spike memory.
     with urllib.request.urlopen(req, timeout=timeout_sec, context=ssl_ctx) as resp:
+      total_len = int(resp.headers.get("Content-Length", "0") or "0")
       with dest_file.open("wb") as out:
         while True:
           chunk = resp.read(_DOWNLOAD_CHUNK_BYTES)
@@ -345,6 +350,14 @@ def _stream_https_to_file(
             break
           out.write(chunk)
           bytes_written += len(chunk)
+          # Emit periodic 50 MiB progress lines so Colab cells never look hung.
+          if bytes_written >= next_report_bytes:
+            mb_done = bytes_written / (1024**2)
+            mb_tot = total_len / (1024**2) if total_len > 0 else 0.0
+            _LOGGER.info(
+                "Download progress: %.0f / %.0f MiB ...", mb_done, mb_tot
+            )
+            next_report_bytes += 50 * 1024 * 1024
   except (urllib.error.URLError, TimeoutError, OSError) as err:
     # Surface clean domain error without leaking internal stack or credentials.
     raise BenchmarkDatasetError(
@@ -367,6 +380,18 @@ def _detect_questions_filename(bird_root: pathlib.Path) -> str:
   return "mini_dev_sqlite.json"
 
 
+def _is_valid_sqlite_file(path: pathlib.Path) -> bool:
+  """Verifies a file exists and starts with the 16-byte SQLite3 magic header."""
+  if not path.is_file():
+    return False
+  try:
+    # Reading only 16 bytes avoids multi-minute full-table FUSE scans on Drive.
+    with path.open("rb") as fh:
+      return fh.read(16) == _SQLITE_MAGIC_HEADER
+  except OSError:
+    return False
+
+
 def verify_bird_dataset(
     bird_dir: pathlib.Path,
     questions_filename: str = "auto",
@@ -374,6 +399,10 @@ def verify_bird_dataset(
     databases_subdir: str = "dev_databases",
 ) -> BirdDatasetStatus:
   """Validates that `bird_dir` contains a complete, loadable BIRD SQLite split.
+
+  Performs fast O(1)-per-DB validation (parsing JSON metadata and checking the
+  16-byte SQLite3 magic header on every database) without running heavy
+  full-table `MIN..MAX` scans, so verification completes in <1 s even over FUSE.
 
   Args:
     bird_dir: Candidate BIRD Mini-Dev directory path.
@@ -395,41 +424,69 @@ def verify_bird_dataset(
         detail="BIRD directory does not exist yet.",
     )
   # Resolve nested `MINIDEV/` wrappers and detect exact questions filename.
-  resolved_root = resolve_bird_root(bird_dir, tables_filename=tables_filename)
+  outer_root = bird_dir.resolve()
+  resolved_root = resolve_bird_root(outer_root, tables_filename=tables_filename)
   eff_q = (
       _detect_questions_filename(resolved_root)
       if questions_filename == "auto"
       else questions_filename
   )
+  q_path = (resolved_root / eff_q).resolve()
+  t_path = (resolved_root / tables_filename).resolve()
+  db_root = (resolved_root / databases_subdir).resolve()
+  # Confine all dataset metadata paths strictly inside `bird_dir`.
+  for req_path in (q_path, t_path, db_root):
+    if not req_path.is_relative_to(outer_root) or not req_path.exists():
+      return BirdDatasetStatus(
+          ready=False,
+          bird_root=str(resolved_root),
+          questions_filename=eff_q,
+          task_count=0,
+          database_count=0,
+          detail=f"Missing or invalid BIRD path: {req_path.name}",
+      )
+
   try:
-    # Delegate full schema, JSON, and SQLite path validation to `load_bird_split`.
-    tasks, _, sqlite_paths = load_bird_split(
-        bird_dir,
-        questions_filename=eff_q,
-        tables_filename=tables_filename,
-        databases_subdir=databases_subdir,
-    )
-    # Count only tasks whose backing `.sqlite` file is physically materialized.
-    active_tasks = tuple(t for t in tasks if t.db_id in sqlite_paths)
-  except BenchmarkDatasetError as err:
+    # Parse tasks & schema index JSON without opening heavy SQLite table scans.
+    raw_tasks = _parse_questions_payload(q_path.read_text(encoding="utf-8"))
+    raw_schemas = json.loads(t_path.read_text(encoding="utf-8"))
+    if not isinstance(raw_schemas, list):
+      raise BenchmarkDatasetError("Expected JSON list in BIRD tables file.")
+  except (OSError, json.JSONDecodeError, BenchmarkDatasetError) as err:
     return BirdDatasetStatus(
         ready=False,
         bird_root=str(resolved_root),
         questions_filename=eff_q,
         task_count=0,
         database_count=0,
-        detail=str(err),
+        detail=f"Failed parsing BIRD JSON metadata: {err}",
     )
-  # Require at least one materialized SQLite DB and one linked question.
-  is_ready = len(active_tasks) > 0 and len(sqlite_paths) > 0
+
+  # Confirm each declared `db_id` has a confined, valid SQLite3 database header.
+  valid_dbs: set[str] = set()
+  for entry in raw_schemas:
+    if not isinstance(entry, dict) or "db_id" not in entry:
+      continue
+    db_id = str(entry["db_id"])
+    db_folder = (db_root / db_id).resolve()
+    if db_folder.is_relative_to(db_root) and _is_valid_sqlite_file(
+        db_folder / f"{db_id}.sqlite"
+    ):
+      valid_dbs.add(db_id)
+
+  # Count only tasks whose backing `.sqlite` database is physically present.
+  active_count = sum(
+      1 for item in raw_tasks if str(item.get("db_id", "")) in valid_dbs
+  )
+  is_ready = active_count > 0 and len(valid_dbs) > 0
   return BirdDatasetStatus(
       ready=is_ready,
       bird_root=str(resolved_root),
       questions_filename=eff_q,
-      task_count=len(active_tasks),
-      database_count=len(sqlite_paths),
+      task_count=active_count,
+      database_count=len(valid_dbs),
       detail=(
-          f"Verified {len(active_tasks)} tasks across {len(sqlite_paths)} SQLite DBs."
+          f"Verified {active_count} tasks across {len(valid_dbs)} SQLite DBs."
           if is_ready
           else "BIRD directory loaded zero materialized SQLite tasks."
       ),
