@@ -63,6 +63,11 @@ _LOGGER = logging.getLogger(__name__)
 # Hard upper bound matching Databricks Genie scoped domain-space guidance.
 _DATABRICKS_HARD_TABLE_CAP: int = 5
 
+# Prompt character ceiling for `P_Snowflake_SemanticYAML` (~9k tokens) so wide
+# schemas (e.g., 115-column `Match` in `european_football_2`) stay inside local
+# GPU context windows without duplicating verbose physical DDL.
+_SNOWFLAKE_MAX_PROMPT_CHARS: int = 36_000
+
 # Multi-path synthesis strategies used by Google Cloud Knowledge Catalog arm.
 _GOOGLE_MULTIPATH_STRATEGIES: tuple[tuple[str, float], ...] = (
     ("decomposed_cot", 0.0),
@@ -454,7 +459,9 @@ class SnowflakePatternPipeline:
         semantic_view, schema=schema, verified_examples=retrieved_examples
     )
 
-    # 4. Pair Semantic YAML with curated physical CREATE TABLE DDL for exact typing.
+    # 4. Pair Semantic YAML with curated physical CREATE TABLE DDL when compact.
+    # On ultra-wide schemas (e.g., 115-column tables), skip duplicate DDL or trim
+    # verbose YAML lines so local 16K-context GPU servers never reject HTTP 400.
     curated_cols = {
         tbl.name: tuple(col.name for col in tbl.columns)
         for tbl in schema.tables
@@ -465,7 +472,20 @@ class SnowflakePatternPipeline:
       curated_ddl = render_schema_ddl(
           schema=schema, selected_columns=curated_cols, include_metadata_comments=True
       )
-      ddl_section = f"\n\nDatabase Schema:\n{curated_ddl}"
+      if len(yaml_doc) + len(curated_ddl) <= _SNOWFLAKE_MAX_PROMPT_CHARS:
+        ddl_section = f"\n\nDatabase Schema:\n{curated_ddl}"
+      else:
+        # Fall back to compact comment-free DDL only if it fits inside the budget.
+        compact_ddl = render_schema_ddl(
+            schema=schema, selected_columns=curated_cols, include_metadata_comments=False
+        )
+        if len(yaml_doc) + len(compact_ddl) <= _SNOWFLAKE_MAX_PROMPT_CHARS:
+          ddl_section = f"\n\nDatabase Schema:\n{compact_ddl}"
+    # If YAML alone still exceeds budget on extreme schemas, drop redundant synonym lines.
+    if len(yaml_doc) > _SNOWFLAKE_MAX_PROMPT_CHARS:
+      yaml_doc = "\n".join(
+          ln for ln in yaml_doc.splitlines() if not ln.lstrip().startswith("synonyms:")
+      )[:_SNOWFLAKE_MAX_PROMPT_CHARS]
 
     # Assemble prompt placing target `Question:` uniquely at column 0.
     ev_block = f"\nExternal Evidence: {task.evidence}" if task.evidence.strip() else ""

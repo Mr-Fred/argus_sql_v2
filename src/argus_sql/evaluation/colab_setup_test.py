@@ -74,11 +74,11 @@ class ColabSetupTest(unittest.TestCase):
 
   def test_gpu_vram_tiers_select_expected_gemma4_profiles(self) -> None:
     """T4, L4, A100, and CPU-only hosts map to safe Gemma 4 VRAM profiles."""
-    # Free Colab T4 (15 GiB): Ollama Q4 `gemma4:e4b` leaves KV-cache headroom.
+    # Free Colab T4 (15 GiB): Ollama Q4 `gemma4:e4b` leaves headroom for 32K ctx.
     t4 = detect_gpu_recommendation(runner=lambda _cmd: "Tesla T4, 15360 MiB\n")
     self.assertEqual(t4.recommended_backend, "ollama")
     self.assertEqual(t4.recommended_ollama_model, "gemma4:e4b")
-    self.assertEqual(t4.recommended_context_len, 16_384)
+    self.assertEqual(t4.recommended_context_len, 32_768)
 
     # Colab L4 (24 GiB): Ollama Q4 `gemma4:26b` MoE (4B active) fits cleanly.
     l4 = recommend_gemma4_for_vram("NVIDIA L4", 23_034)

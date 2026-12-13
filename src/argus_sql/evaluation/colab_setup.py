@@ -166,14 +166,14 @@ def recommend_gemma4_for_vram(gpu_name: str, vram_mib: int) -> GpuRecommendation
         recommended_context_len=16_384,
         recommended_concurrency=2,
     )
-  # Colab free T4 (15-16 GiB) or smaller GPU: Ollama Q4 E4B (~5.6 GiB) leaves headroom.
+  # Colab free T4 (15-16 GiB) or smaller GPU: Ollama Q4 E4B (~5.6 GiB) fits 32K ctx cleanly.
   return GpuRecommendation(
       gpu_name=gpu_name,
       vram_mib=vram_mib,
       recommended_backend="ollama",
       recommended_ollama_model="gemma4:e4b",
       recommended_vllm_model="google/gemma-4-E4B-it",
-      recommended_context_len=16_384,
+      recommended_context_len=32_768,
       recommended_concurrency=2,
   )
 

@@ -515,8 +515,17 @@ class LocalGPUOpenAIBatchClient:
           )
           self._sleep_fn(delay)
           continue
+        # Read a short sanitized error body excerpt so HTTP 400 causes are visible.
+        detail_snippet = ""
+        try:
+          raw_err = err.read()
+          if raw_err:
+            detail_snippet = raw_err.decode("utf-8", errors="replace").strip()[:240]
+        except OSError:
+          detail_snippet = ""
+        suffix = f" ({detail_snippet})" if detail_snippet else ""
         raise LLMAdapterTransportError(
-            f"Local LLM HTTP {err.code} on request '{req.request_id}'."
+            f"Local LLM HTTP {err.code} on request '{req.request_id}'{suffix}."
         ) from err
       except (
           urllib.error.URLError,
